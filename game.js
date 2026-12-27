@@ -1,6 +1,6 @@
 import * as THREE from './three.module.min.js';
 import { buildWorld, pip, makePedGeo, roadGrid, TS } from './world.js?v=20261227b';
-import { loadModels, makeEnv, Fleet, Walkers, Player } from './actors.js?v=20261227b';
+import { loadModels, makeEnv, Fleet, Walkers, Player } from './actors.js?v=20261227d';
 import { Labels } from './labels.js?v=20261227b';
 import { RideSound } from './sound.js?v=20261227c';
 
@@ -294,7 +294,7 @@ addEventListener('keydown', e => {
   K[e.code] = true;
   if (state === 'intro') { skipIntro(); return; }
   if (e.code === 'KeyB' && !e.repeat) bell();
-  if (e.code === 'KeyV' && !e.repeat) { S.view ^= 1; toast(S.view ? '1인칭 시점' : '3인칭 시점'); }
+  if (e.code === 'KeyV' && !e.repeat) { S.view ^= 1; viewMsg(); }
   if (e.code === 'KeyT' && !e.repeat) cycleTod();
   if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) togglePause();
   if (e.code === 'KeyM' && !e.repeat) toggleMap();
@@ -312,12 +312,12 @@ const hold = (id, k) => { const b = $(id); const on = e => { e.preventDefault();
 $('ts').addEventListener('pointerup', () => { }); hold('tl', 'l'); hold('tr', 'r'); hold('tp', 'p'); hold('tb', 'b'); hold('trv', 'rv'); hold('rvd', 'rv'); if ($('thb')) hold('thb', 'hb');
 $('ts').addEventListener('pointerdown', e => { e.preventDefault(); S.standLatch = true; audioInit(); }); $('ts').addEventListener('pointerup', () => S.standLatch = false); $('ts').addEventListener('pointerleave', () => S.standLatch = false); $('ts').addEventListener('pointercancel', () => S.standLatch = false);
 $('tbell').addEventListener('pointerdown', e => { e.preventDefault(); bell(); });
-$('tv').addEventListener('pointerdown', e => { e.preventDefault(); S.view ^= 1; });
-if (matchMedia('(pointer:coarse)').matches) $('touch').classList.add('on');
+$('tv').addEventListener('pointerdown', e => { e.preventDefault(); S.view ^= 1; viewMsg(); });
+if (COARSE) { $('touch').classList.add('on'); document.documentElement.classList.add('tc'); }
 $('bpause').onclick = () => togglePause(); $('bmap').onclick = () => toggleMap(); $('btime').onclick = () => cycleTod(); $('bsnd').onclick = () => { muted = !muted; if (AC) muted ? AC.suspend() : AC.resume(); toast(muted ? '소리 끔' : '소리 켬'); audioInit(); };
 $('bresume').onclick = () => setState('ride'); $('bcred').onclick = () => $('cred').classList.add('on'); $('bcx').onclick = () => $('cred').classList.remove('on'); $('bmc').onclick = () => toggleMap();
 $('dkgo').onclick = () => { $('dock').classList.remove('on'); state = 'ride'; dockCool = performance.now() + 20000; };
-const vbtns = document.querySelectorAll('#vehsel button'); const setVeh = v => { S.veh = v; if (v === 'skate') S.view = 0; localStorage.setItem('atv.veh', v); vbtns.forEach(b => b.classList.toggle('on', b.dataset.v === v)); S.vx *= 0.5; S.vz *= 0.5; toast('탈것: ' + VEHS[v].n); }; vbtns.forEach(b => { b.classList.toggle('on', b.dataset.v === S.veh); b.onclick = () => setVeh(b.dataset.v); }); addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat && state !== 'intro') setVeh(VORD[(VORD.indexOf(S.veh) + 1) % VORD.length]); });
+const viewMsg = () => toast(S.view ? '가까운 시점' : '먼 시점'); const vbtns = document.querySelectorAll('#vehsel button'); const setVeh = v => { S.veh = v; S.view = v === 'skate' ? 0 : 1; localStorage.setItem('atv.veh', v); vbtns.forEach(b => b.classList.toggle('on', b.dataset.v === v)); S.vx *= 0.5; S.vz *= 0.5; toast('탈것: ' + VEHS[v].n); }; vbtns.forEach(b => { b.classList.toggle('on', b.dataset.v === S.veh); b.onclick = () => setVeh(b.dataset.v); }); addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat && state !== 'intro') setVeh(VORD[(VORD.indexOf(S.veh) + 1) % VORD.length]); });
 document.querySelectorAll('#mapsel button').forEach(b => { if (b.dataset.m === MAPID) b.classList.add('on'); b.onclick = () => { localStorage.setItem('atv.map', b.dataset.m); location.search = '?map=' + b.dataset.m + '&veh=' + S.veh + '&go=1'; }; });
 let tiltOn = false; const btilt = $('btilt');
 btilt.onclick = async () => { if (!tiltOn) { try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') { toast('기울기 권한이 거부되었어요'); return; } } } catch (e) { } tiltOn = true; } else tiltOn = false; btilt.textContent = '기울기 조향: ' + (tiltOn ? '켬' : '끔'); };
@@ -479,7 +479,7 @@ function update(dt) {
   // look returns
   if (!drag) { S.lookY *= Math.max(0, 1 - dt * 3); S.lookP *= Math.max(0, 1 - dt * 3); }
   // audio
-  if (AC && windG) { const atv = S.veh === 'atv', t = AC.currentTime; windG.gain.setTargetAtTime(atv ? clamp(Math.abs(S.v) / 20, 0, 1) * 0.12 : 0, t, 0.05); if (atv) engine(Math.abs(S.v), pedal); else if (eng) eng.gn.gain.setTargetAtTime(0, t, 0.05); const pa = player && player.r && player.r.A.push; ride.update(dt, { veh: S.veh, v: S.v, pedal: !!pedal, surf, push: pa && player.push > 0.35 ? pa.time / pa.getClip().duration % 1 : -1 }); }
+  if (AC && windG) { const atv = S.veh === 'atv', t = AC.currentTime; windG.gain.setTargetAtTime(atv ? clamp(Math.abs(S.v) / 20, 0, 1) * 0.12 : 0, t, 0.05); if (atv) engine(Math.abs(S.v), pedal); else if (eng) eng.gn.gain.setTargetAtTime(0, t, 0.05); ride.update(dt, { veh: S.veh, v: S.v, pedal: !!pedal, surf, push: player ? player.kick : -1 }); }
   // traffic
   moveTraffic(dt); courseTick(dt);
   // stops

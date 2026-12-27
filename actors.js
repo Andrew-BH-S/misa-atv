@@ -3,7 +3,7 @@ import { GLTFLoader } from './GLTFLoader.js';
 import { clone as skClone } from './SkeletonUtils.js';
 
 const loader = new GLTFLoader();
-const load = n => new Promise((ok, no) => loader.load('./models/' + n + '.glb', ok, undefined, no));
+const load = n => new Promise((ok, no) => loader.load('./models/' + n + '.glb?v=20261227d', ok, undefined, no));
 export async function loadModels(names, onOne) {
   const out = {};
   await Promise.all(names.map(async n => { try { out[n] = await load(n); } catch (e) { console.warn('model', n, e); } onOne && onOne(); }));
@@ -83,7 +83,7 @@ export class Player {
   constructor(scene, cockScene, G, env, dash) {
     this.world = new THREE.Group(); this.world.rotation.order = 'YXZ'; scene.add(this.world); const inner = new THREE.Group(); inner.rotation.y = Math.PI; this.world.add(inner); this.inner = inner;
     this.cock = new THREE.Group(); cockScene.add(this.cock); const ci = new THREE.Group(); ci.rotation.y = Math.PI; this.cock.add(ci); this.ci = ci;
-    this.v = {}; this.cv = {}; this.spin = 0; this.ph = 0; this.push = 0; this.cur = '';
+    this.v = {}; this.cv = {}; this.spin = 0; this.ph = 0; this.push = 0; this.kt = -1; this.rest = 0; this.kick = -1; this.cur = '';
     for (const k of ['atv', 'bike', 'skate']) if (G[k]) { const a = rig(G[k], env), b = rig(G[k], env); inner.add(a.root); ci.add(b.root); a.root.visible = b.root.visible = false; this.v[k] = a; this.cv[k] = b; }
     for (const [k, w, y, z, t] of [['atv', 0.125, 0.128, 0.002, -0.75], ['bike', 0.075, 0.286, 0.095, -0.9]]) { const s = this.cv[k] && this.cv[k].steer; if (!s) continue; const p = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.5), new THREE.MeshBasicMaterial({ map: dash })); p.rotation.order = 'YXZ'; p.rotation.set(t, Math.PI, 0); p.position.set(0, y, z); s.add(p); }
     if (G.rider) {
@@ -99,16 +99,34 @@ export class Player {
     this.spin += S.v * dt / WR[k];
     for (const r of [v, this.cv[k]]) { for (const w of r.wheels) w.rotation.x = this.spin % (Math.PI * 2); for (const f of r.front) f.rotation.y = st; if (r.steer) r.steer.rotation.y = st; if (k === 'bike' && pedal) { } }
     if (k === 'bike') { if (pedal || S.v < -0.2) this.ph += dt * Math.PI * 2 * Math.min(1.7, 0.45 + sp * 0.12) * Math.sign(S.v || 1); if (v.crank) v.crank.rotation.x = this.cv.bike.crank.rotation.x = this.ph; }
-    this.push += ((k === 'skate' && pedal && sp < 8.4 ? 1 : 0) - this.push) * Math.min(1, dt * 5);
+    this.kickTick(k === 'skate', S, dt, pedal, sp);
     const lean = k === 'atv' ? 0.03 * S.steer * Math.min(1, sp / 12) : -(k === 'bike' ? 0.38 : 0.28) * S.steer * Math.min(1, sp / 7);
     this.world.position.set(S.x, 0.06 + S.bump * 0.05, S.z); this.world.rotation.set(S.bump * 0.02, S.yaw, lean);
     if (k === 'skate') { v.root.rotation.z = 0; }
     for (const r of [this.r, this.cr]) { if (!r) continue; const A = r.A; const pw = k === 'skate' ? this.push : 0;
       for (const n in A) A[n].setEffectiveWeight(n === k ? 1 - pw : n === 'push' ? pw : 0);
       if (k === 'bike' && A.bike) { const d = A.bike.getClip().duration; const f = this.ph / (Math.PI * 2); A.bike.timeScale = 0; A.bike.time = (f - Math.floor(f)) * d; }
+      if (A.push) { A.push.timeScale = 0; A.push.time = Math.min(this.kpos || 0, A.push.getClip().duration - 0.001); }
       r.mix.update(dt); }
     if (this.pv && v.steer) { const p = v.steer.position; this.pv.position.copy(p); this.cr.m.position.copy(p).multiplyScalar(-1); this.pv.rotation.y = st; }
     const e = EYE[k]; this.cock.position.set(0, -e[0], e[1]); this.cock.rotation.z = lean * 0.4;
+  }
+  /* skateboard kick clip: 0-.60 step off, .60-1.16 plant + push, 1.16-1.85 swing to the next plant, 1.85-2.50 step back on.
+     Builds speed with back-to-back kicks, then glides and kicks once in a while. */
+  kickTick(on, S, dt, pedal, sp) {
+    const go = on && pedal && S.v > -0.3, was = this.kt; this.rest -= dt;
+    if (!on) this.kt = -1;
+    else if (this.kt < 0) { if (go && sp < 9.5 && this.rest <= 0 && this.push < 0.04) this.kt = 0; }
+    else {
+      this.kt += dt * (this.kt < 0.6 ? 1.2 : 1) * (S.stand ? 1.15 : 1);
+      if (!go && (this.kt < 0.5 || this.kt > 1.16 && this.kt < 1.85)) { this.kt = -1; this.rest = 0.25; }
+      else if (was < 1.16 && this.kt >= 1.16 && !(go && sp < 5)) this.kt += 0.69;
+      else if (was < 1.85 && this.kt >= 1.85) this.kt -= 1.25;
+      else if (this.kt >= 2.49) { this.kt = -1; this.rest = sp < 5 ? 0.1 : 1.3 + sp * 0.14 + Math.random() * 0.8; }
+    }
+    if (this.kt >= 0) this.kpos = this.kt;
+    this.push += ((this.kt >= 0 ? 1 : 0) - this.push) * Math.min(1, dt * (this.kt >= 0 ? 16 : 9));
+    this.kick = this.kt < 0 || this.kt >= 1.85 ? -1 : (this.kt - 0.6 + 1.25) % 1.25 / 1.25;
   }
   night(n) { for (const s of [this.v, this.cv]) for (const k in s) s[k].root.traverse(o => { if (o.isMesh) o.material.envMapIntensity = 0.85 * (1 - n * 0.85); }); }
 }

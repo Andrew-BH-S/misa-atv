@@ -91,7 +91,9 @@ body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:3;back
 #sft{position:sticky;bottom:0;margin-top:auto;padding:16px 0 max(18px,env(safe-area-inset-bottom))}#sgo{width:100%;padding:15px;border:0;border-radius:14px;background:#ffd34d;color:#1a1500;font:800 19px system-ui;cursor:pointer;box-shadow:0 8px 24px #0006}
 @media (max-width:700px){#ssm{grid-template-columns:repeat(2,minmax(0,1fr))}#ssm button{min-height:84px}#scourse{grid-template-columns:1fr}#start .sgr button{padding:11px 12px}#svehs small{display:none!important}}
 @media (max-height:480px){#sbox{padding-top:max(12px,env(safe-area-inset-top));padding-bottom:12px}#start h1{font-size:26px;line-height:44px}#ssm button{min-height:58px}#start .sgr button{padding:8px 12px}#start .sgr b{font-size:16px}#start .sgr small{font-size:12px;margin-top:1px}#svehs small{display:none!important}#start h2{margin:7px 0 5px;font-size:13px}#sft{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(20px,env(safe-area-inset-right));bottom:auto;padding:0;margin:0}#sgo{width:150px;padding:10px}}
-@media (pointer:coarse) and (orientation:portrait){#sp{bottom:calc(max(22px,env(safe-area-inset-bottom)) + 176px)}#hint{bottom:calc(env(safe-area-inset-bottom) + 268px)!important}}
+html.tc #sp{top:max(10px,env(safe-area-inset-top));bottom:auto;left:50%;right:auto;transform:translateX(-50%);text-align:center;white-space:nowrap}html.tc #sp b{font-size:32px}html.tc #sp span{font-size:13px}html.tc #bw{width:110px;height:5px;margin:3px auto 0}html.tc #rvd{display:none}
+@media (orientation:landscape){html.tc #hint{bottom:max(14px,env(safe-area-inset-bottom))}}
+@media (orientation:portrait){html.tc #sp{left:auto;right:max(16px,env(safe-area-inset-right));transform:none;text-align:right}html.tc #bw{margin:3px 0 0 auto}html.tc #hint{bottom:calc(env(safe-area-inset-bottom) + 208px)!important}}
 #vcred{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 74px);z-index:4;font:500 10px system-ui;color:#fff;text-shadow:0 1px 2px #000;opacity:.8;pointer-events:none}
 #pause{align-items:stretch;justify-content:flex-start;background:linear-gradient(90deg,rgba(4,6,9,.92) 0%,rgba(4,6,9,.78) 34%,rgba(4,6,9,.5) 100%);backdrop-filter:blur(3px) saturate(.8)}
 #pw{position:relative;display:flex;gap:clamp(18px,4vw,64px);padding:clamp(16px,3.5vh,44px) clamp(14px,3vw,40px) 56px;width:100%;overflow:auto}
@@ -166,6 +168,6 @@ body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:3;back
 <div id="map" class="ov"><div id="bigmap"><canvas id="bmcv"></canvas><button class="btn" id="bmc">닫기</button><div id="bmz"><button id="bmi" aria-label="확대">+</button><button id="bmo" aria-label="축소">−</button><button id="bmh">현위치</button><button id="bma">전체</button></div></div></div>
 <div id="dock" class="ov"><div class="card"><h2 id="dkt">반납 완료</h2><p id="dkp"></p><button class="btn" id="dkgo">다시 달리기</button></div></div>
 <div id="toast"></div>
-<script type="module" src="game.js?v=20261227c"></script>
+<script type="module" src="game.js?v=20261227d"></script>
 </body>
 </html>
