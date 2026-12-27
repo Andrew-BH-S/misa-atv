@@ -1,7 +1,7 @@
 import * as THREE from './three.module.min.js';
-import { buildWorld, pip, makePedGeo, roadGrid, TS } from './world.js?v=20261227a';
-import { loadModels, makeEnv, Fleet, Walkers, Player } from './actors.js?v=20261227a';
-import { Labels } from './labels.js?v=20261227a';
+import { buildWorld, pip, makePedGeo, roadGrid, TS } from './world.js?v=20261227b';
+import { loadModels, makeEnv, Fleet, Walkers, Player } from './actors.js?v=20261227b';
+import { Labels } from './labels.js?v=20261227b';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -14,12 +14,23 @@ const toast = (t, ms = 2200) => { const e = $('toast'); e.textContent = t; e.cla
 /* ================= data + world ================= */
 const setLoad = (p, m) => { $('lbar').style.width = (p * 100) + '%'; if (m) $('lmsg').textContent = m; };
 setLoad(0.05, '지도를 불러오는 중…');
-const QS = new URLSearchParams(location.search); const MAPID = (m => m === 'dam' ? 'hapcheon' : ['misa', 'gwanggyo', 'hapcheon', 'jinju'].includes(m) ? m : 'misa')(QS.get('map') || localStorage.getItem('atv.map'));
-const MAPINFO = { misa: ['미사 ATV', '하남시 미사강변도시 · 한강 · 조정경기장', 'data.json'], gwanggyo: ['광교 ATV', '수원 광교신도시 · 아주대 · 삼성전자 디지털시티', 'data_gwanggyo.json'], hapcheon: ['합천 ATV', '율곡농협 출발 · 합천읍 · 초계 · 합천댐', 'data_hapcheon.json'], jinju: ['진주 ATV', '진주시 이현동 · 진주성 · 남강 · 시청', 'data_jinju.json'] };
+const QS = new URLSearchParams(location.search); const TITLE = "Andrew's place tour"; const COURSEALL = fetch('courses.json?v=20261227b').then(r => r.json()).catch(() => ({}));
+/* start screen: pick a region, a course and a vehicle before anything is loaded */
+const MAPID = await (async () => {
+  let m = (q => q === 'dam' ? 'hapcheon' : ['misa', 'gwanggyo', 'hapcheon', 'jinju'].includes(q) ? q : 'misa')(QS.get('map') || localStorage.getItem('atv.map'));
+  if (QS.get('go') === '1') { QS.delete('go'); history.replaceState(null, '', '?' + QS); return m; }
+  const box = $('start'), rs = [...box.querySelectorAll('[data-sm]')], vs = [...box.querySelectorAll('[data-sv]')], cs = $('scourse'); let v = QS.get('veh') || localStorage.getItem('atv.veh') || 'atv', c = QS.get('course') || '0'; if (!vs.some(b => b.dataset.sv === v)) v = 'atv';
+  const all = await Promise.race([COURSEALL, new Promise(r => setTimeout(() => r({}), 4000))]);
+  const draw = () => { rs.forEach(b => { b.classList.toggle('on', b.dataset.sm === m); b.setAttribute('aria-pressed', b.dataset.sm === m); }); vs.forEach(b => { b.classList.toggle('on', b.dataset.sv === v); b.setAttribute('aria-pressed', b.dataset.sv === v); }); cs.innerHTML = '';
+    const list = all[m] || []; if (c !== 'free' && !list[+c]) c = '0'; [...list.map((q, i) => [String(i), q.n, q.c.map(p => p.n).join(' → ') + ' · ' + (q.len / 1000).toFixed(1) + 'km']), ['free', '자유 주행', '정해진 길 없이 마음대로 달리기']].forEach(([k, n, d]) => { const b = document.createElement('button'), t = document.createElement('b'), s = document.createElement('small'); t.textContent = n; s.textContent = d; b.append(t, s); b.classList.toggle('on', c === k); b.setAttribute('aria-pressed', c === k); b.onclick = () => { c = k; draw(); }; cs.appendChild(b); }); };
+  rs.forEach(b => b.onclick = () => { m = b.dataset.sm; c = '0'; draw(); }); vs.forEach(b => b.onclick = () => { v = b.dataset.sv; draw(); }); draw(); box.classList.add('on'); $('sgo').focus({ preventScroll: true });
+  await new Promise(r => { $('sgo').onclick = r; }); box.classList.remove('on'); localStorage.setItem('atv.veh', v); QS.set('map', m); QS.set('veh', v); QS.set('course', c); history.replaceState(null, '', '?' + QS); return m;
+})();
+const MAPINFO = { misa: ['하남 미사', '하남시 미사강변도시 · 한강 · 조정경기장', 'data.json'], gwanggyo: ['수원 광교', '수원 광교신도시 · 아주대 · 삼성전자 디지털시티', 'data_gwanggyo.json'], hapcheon: ['합천', '율곡농협 출발 · 합천읍 · 초계 · 합천댐', 'data_hapcheon.json'], jinju: ['진주', '진주시 이현동 · 진주성 · 남강 · 시청', 'data_jinju.json'] };
 localStorage.setItem('atv.map', MAPID);
-const [D, COURSES, NAMES] = await Promise.all([fetch(MAPINFO[MAPID][2] + '?v=20261227a').then(r => r.json()), fetch('courses.json?v=20261227a').then(r => r.json()).then(c => c[MAPID] || []).catch(() => []), fetch('names.json?v=20261227a').then(r => r.json()).then(c => c[MAPID] || []).catch(() => [])]);
+const [D, COURSES, NAMES] = await Promise.all([fetch(MAPINFO[MAPID][2] + '?v=20261227b').then(r => r.json()), COURSEALL.then(c => c[MAPID] || []), fetch('names.json?v=20261227b').then(r => r.json()).then(c => c[MAPID] || []).catch(() => [])]);
 let mdN = 0; const MODELS = ['atv', 'bike', 'skate', 'rider', 'sedan', 'suv', 'truck', 'bus', 'ped0', 'ped1', 'ped2', 'ped3', 'ped4', 'ped5', 'ped6', 'ped7']; const modelsP = loadModels(MODELS, () => { mdN++; });
-document.title = MAPINFO[MAPID][0] + ' - 사륜 오토바이 라이딩'; document.querySelector('#intro h1').textContent = MAPINFO[MAPID][0]; document.querySelector('#intro p').textContent = MAPINFO[MAPID][1]; document.querySelector('#load b').textContent = MAPINFO[MAPID][0];
+document.title = TITLE + ' - ' + MAPINFO[MAPID][0]; document.querySelector('#intro h1').textContent = TITLE; document.querySelector('#intro p').textContent = MAPINFO[MAPID][0] + ' · ' + MAPINFO[MAPID][1]; document.querySelector('#load b').textContent = TITLE;
 const RURAL = MAPID === 'hapcheon'; const roadGap = roadGrid(D); const inLake = (x, z) => { for (const w of D.wtr) if (w.a) { if (!w.bb) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let i = 0; i < w.p.length; i += 2) { a = Math.min(a, w.p[i]); c = Math.max(c, w.p[i]); b = Math.min(b, w.p[i + 1]); d = Math.max(d, w.p[i + 1]); } w.bb = [a, b, c, d]; } const q = w.bb; if (x > q[0] && x < q[2] && z > q[1] && z < q[3] && pip(w.p, x, z)) return true; } return false; };
 if (RURAL) { let sd2 = 77; const r2 = () => { sd2 = (sd2 * 1664525 + 1013904223) >>> 0; return sd2 / 4294967296; }; const labs = (D.labels || []).concat(D.pois.map(p => ({ x: p.x, z: p.z })));
   for (const r of D.roads) { if (r.k < 3 || r.k > 5 || r.w < 3) continue; const p = r.p; let acc = 0, nx2 = 10 + r2() * 20; for (let i = 0; i < p.length / 2 - 1; i++) { const x0 = p[i * 2], z0 = p[i * 2 + 1], dx = p[i * 2 + 2] - x0, dz = p[i * 2 + 3] - z0, l = Math.hypot(dx, dz); if (l < 1) continue; const ux = dx / l, uz = dz / l;
@@ -224,9 +235,9 @@ for (let i = 0; i < PEDN; i++) { pedsS.push({ ri: -1, vi: 0, s: 0, dir: 1, sp: 1
 
 /* ================= player + bike model ================= */
 const VEHS = {
-  atv: { n: 'ATV', v: 76 / 3.6, vb: 90 / 3.6, c3: 12, c2: 15, a: 8.5, ab: 12, d0: 0.5, d1: 0.006, br: 16, rev: 4, g1: 6.5, g2: 3.6, g3: 2.6, ghb: 0.9, t0: 1.9, t1: 0.05, hgt: 1.45, bump: 1 },
-  bike: { n: '자전거', v: 40 / 3.6, vb: 50 / 3.6, c3: 6.5, c2: 8.5, a: 3.6, ab: 5.5, d0: 0.25, d1: 0.006, br: 8.5, rev: 1.2, g1: 8, g2: 5.5, g3: 4.2, ghb: 2.2, t0: 1.6, t1: 0.11, hgt: 1.62, bump: 0.35 },
-  skate: { n: '스케이트보드', v: 28 / 3.6, vb: 38 / 3.6, c3: 1.8, c2: 2.6, a: 2.6, ab: 4.2, d0: 0.16, d1: 0.008, br: 5.5, rev: 0.9, g1: 7.5, g2: 4.5, g3: 3.4, ghb: 1.6, t0: 1.9, t1: 0.13, hgt: 1.66, bump: 0.6 } };
+  atv: { n: 'ATV', v: 76 / 3.6, vb: 90 / 3.6, c3: 12, c2: 15, a: 8.5, ab: 12, d0: 0.5, d1: 0.006, br: 16, rev: 5, g1: 6.5, g2: 3.6, g3: 2.6, ghb: 0.9, t0: 1.9, t1: 0.05, hgt: 1.45, bump: 1 },
+  bike: { n: '자전거', v: 40 / 3.6, vb: 50 / 3.6, c3: 6.5, c2: 8.5, a: 3.6, ab: 5.5, d0: 0.25, d1: 0.006, br: 8.5, rev: 2.2, g1: 8, g2: 5.5, g3: 4.2, ghb: 2.2, t0: 1.6, t1: 0.11, hgt: 1.62, bump: 0.35 },
+  skate: { n: '스케이트보드', v: 28 / 3.6, vb: 38 / 3.6, c3: 1.8, c2: 2.6, a: 2.6, ab: 4.2, d0: 0.16, d1: 0.008, br: 5.5, rev: 1.7, g1: 7.5, g2: 4.5, g3: 3.4, ghb: 1.6, t0: 1.9, t1: 0.13, hgt: 1.66, bump: 0.6 } };
 const VORD = ['atv', 'bike', 'skate'];
 let VK2 = QS.get('veh') || localStorage.getItem('atv.veh') || 'atv'; if (!VEHS[VK2]) VK2 = 'atv';
 const S = { veh: VK2, vx: 0, vz: 0, slip: 0, drifting: false, boost: 1, surf: 1, view: VK2 === 'skate' ? 0 : 1, cy: 0, x: 0, z: 0, yaw: 0, v: 0, steer: 0, stand: false, dist: 0, top: 0, time: 0, bump: 0, lookY: 0, lookP: 0, phase: 0 };
@@ -275,7 +286,7 @@ function applyTod(dt) {
 }
 
 /* ================= input ================= */
-const K = {}; const T = { l: false, r: false, p: false, b: false, hb: false, tilt: 0 };
+const K = {}; const T = { l: false, r: false, p: false, b: false, rv: false, hb: false, tilt: 0 };
 let state = 'load';
 addEventListener('keydown', e => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
@@ -297,7 +308,7 @@ const endDrag = () => { drag = null; }; canvas.addEventListener('pointerup', end
 $('bsat').onclick = () => { SAT = !SAT; localStorage.setItem('atv.sat', SAT ? '1' : '0'); $('bsat').textContent = '위성 지면: ' + (SAT ? '켬' : '끔'); applySat(); satUpdate(); };
 $('bsat').textContent = '위성 지면: ' + (SAT ? '켬' : '끔');
 const hold = (id, k) => { const b = $(id); const on = e => { e.preventDefault(); T[k] = true; audioInit(); }, off = e => { e.preventDefault(); T[k] = false; }; b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off); };
-$('ts').addEventListener('pointerup', () => { }); hold('tl', 'l'); hold('tr', 'r'); hold('tp', 'p'); hold('tb', 'b'); if ($('thb')) hold('thb', 'hb');
+$('ts').addEventListener('pointerup', () => { }); hold('tl', 'l'); hold('tr', 'r'); hold('tp', 'p'); hold('tb', 'b'); hold('trv', 'rv'); hold('rvd', 'rv'); if ($('thb')) hold('thb', 'hb');
 $('ts').addEventListener('pointerdown', e => { e.preventDefault(); S.standLatch = true; audioInit(); }); $('ts').addEventListener('pointerup', () => S.standLatch = false); $('ts').addEventListener('pointerleave', () => S.standLatch = false); $('ts').addEventListener('pointercancel', () => S.standLatch = false);
 $('tbell').addEventListener('pointerdown', e => { e.preventDefault(); bell(); });
 $('tv').addEventListener('pointerdown', e => { e.preventDefault(); S.view ^= 1; });
@@ -305,8 +316,8 @@ if (matchMedia('(pointer:coarse)').matches) $('touch').classList.add('on');
 $('bpause').onclick = () => togglePause(); $('bmap').onclick = () => toggleMap(); $('btime').onclick = () => cycleTod(); $('bsnd').onclick = () => { muted = !muted; if (AC) muted ? AC.suspend() : AC.resume(); toast(muted ? '소리 끔' : '소리 켬'); audioInit(); };
 $('bresume').onclick = () => setState('ride'); $('bcred').onclick = () => $('cred').classList.add('on'); $('bcx').onclick = () => $('cred').classList.remove('on'); $('bmc').onclick = () => toggleMap();
 $('dkgo').onclick = () => { $('dock').classList.remove('on'); state = 'ride'; dockCool = performance.now() + 20000; };
-const vbtns = document.querySelectorAll('#vehsel button'); const setVeh = v => { S.veh = v; if (v === 'skate') S.view = 0; localStorage.setItem('atv.veh', v); vbtns.forEach(b => b.classList.toggle('on', b.dataset.v === v)); S.vx *= 0.5; S.vz *= 0.5; document.querySelector('#intro p').textContent = MAPINFO[MAPID][1]; toast('탈것: ' + VEHS[v].n); }; vbtns.forEach(b => { b.classList.toggle('on', b.dataset.v === S.veh); b.onclick = () => setVeh(b.dataset.v); }); addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat && state !== 'intro') setVeh(VORD[(VORD.indexOf(S.veh) + 1) % VORD.length]); });
-document.querySelectorAll('#mapsel button').forEach(b => { if (b.dataset.m === MAPID) b.classList.add('on'); b.onclick = () => { localStorage.setItem('atv.map', b.dataset.m); location.search = '?map=' + b.dataset.m; }; });
+const vbtns = document.querySelectorAll('#vehsel button'); const setVeh = v => { S.veh = v; if (v === 'skate') S.view = 0; localStorage.setItem('atv.veh', v); vbtns.forEach(b => b.classList.toggle('on', b.dataset.v === v)); S.vx *= 0.5; S.vz *= 0.5; toast('탈것: ' + VEHS[v].n); }; vbtns.forEach(b => { b.classList.toggle('on', b.dataset.v === S.veh); b.onclick = () => setVeh(b.dataset.v); }); addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat && state !== 'intro') setVeh(VORD[(VORD.indexOf(S.veh) + 1) % VORD.length]); });
+document.querySelectorAll('#mapsel button').forEach(b => { if (b.dataset.m === MAPID) b.classList.add('on'); b.onclick = () => { localStorage.setItem('atv.map', b.dataset.m); location.search = '?map=' + b.dataset.m + '&veh=' + S.veh + '&go=1'; }; });
 let tiltOn = false; const btilt = $('btilt');
 btilt.onclick = async () => { if (!tiltOn) { try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') { toast('기울기 권한이 거부되었어요'); return; } } } catch (e) { } tiltOn = true; } else tiltOn = false; btilt.textContent = '기울기 조향: ' + (tiltOn ? '켬' : '끔'); };
 addEventListener('deviceorientation', e => { if (!tiltOn || e.gamma == null) return; const a = (screen.orientation && screen.orientation.angle) || 0; let t = a === 90 ? -e.beta : a === 270 || a === -90 ? e.beta : e.gamma; if (Math.abs(t) < 3) t = 0; T.tilt = clamp(t / 24, -1, 1); });
@@ -341,7 +352,7 @@ function click() { tone(1400, 0.02, 0.05, 'square'); }
 function thump() { tone(90, 0.25, 0.4, 'triangle'); }
 
 /* ================= HUD text ================= */
-const SHOUTS = ['아이고, 깜짝이야!', 'ATV 조심해요!', '여기 인도예요~', '천천히 가세요!', '미사 라이더 멋지다!', '우와, 사륜 오토바이다!', '한강 가는 길이에요?', '어머, 놀랐잖아요!', '앞에 조심!', '헬멧 꼭 쓰세요!'];
+const SHOUTS = ['아이고, 깜짝이야!', 'ATV 조심해요!', '여기 인도예요~', '천천히 가세요!', '라이더 멋지다!', '우와, 사륜 오토바이다!', '어디까지 가세요?', '어머, 놀랐잖아요!', '앞에 조심!', '헬멧 꼭 쓰세요!'];
 let shoutT = 0; function shout(t) { const e = $('shout'); e.textContent = '“' + t + '”'; e.classList.add('on'); clearTimeout(shoutT); shoutT = setTimeout(() => e.classList.remove('on'), 2600); }
 let stopT = 0; function showStop(s, n) { const e = $('stop'); e.querySelector('.k').textContent = '들른 곳 ' + n + ' / ' + stops.length; e.querySelector('b').textContent = s.title; e.querySelector('p').textContent = s.text; e.querySelector('small').textContent = s.n + ' · ' + (TYPE_KR[s.t] || ''); e.classList.add('on'); clearTimeout(stopT); stopT = setTimeout(() => e.classList.remove('on'), 9000); }
 let hintT = 0; function hint(t, ms = 6000) { const e = $('hint'); e.textContent = t; e.classList.add('on'); clearTimeout(hintT); hintT = setTimeout(() => e.classList.remove('on'), ms); }
@@ -429,7 +440,7 @@ function nearParked(x, z) { const k = Math.floor(x / 6) + ',' + Math.floor(z / 6
 
 function update(dt) {
   S.time += dt;
-  const pedal = K.KeyW || K.ArrowUp || T.p, brake = K.KeyS || K.ArrowDown || T.b; const sin = clamp(((K.KeyD || K.ArrowRight || T.r) ? 1 : 0) - ((K.KeyA || K.ArrowLeft || T.l) ? 1 : 0) + T.tilt, -1, 1);
+  const rvs = !!(K.KeyR || T.rv), pedal = !rvs && (K.KeyW || K.ArrowUp || T.p), brake = K.KeyS || K.ArrowDown || T.b; const sin = clamp(((K.KeyD || K.ArrowRight || T.r) ? 1 : 0) - ((K.KeyA || K.ArrowLeft || T.l) ? 1 : 0) + T.tilt, -1, 1);
   const wantBoost = (K.ShiftLeft || K.ShiftRight || S.standLatch) && pedal && S.boost > 0.02; S.stand = !!wantBoost;
   S.boost = clamp(S.boost + (wantBoost ? -0.4 : 0.15) * dt, 0, 1); $('bb').style.width = (S.boost * 100) + '%';
   const V = VEHS[S.veh]; const vtop = wantBoost ? V.vb : V.v; const vmax = vtop * 1.2; const surf = S.surf = terr(S.x, S.z) || 3;
@@ -439,7 +450,7 @@ function update(dt) {
   if (pedal) f += (wantBoost ? V.ab : V.a) * (1 - clamp(f / vmax, 0, 1)) * dt;
   f -= (V.d0 + V.d1 * f * f) * dt * Math.sign(f) * (pedal ? 0.4 : 1);
   if (surf === 3) f -= (S.veh === 'atv' ? 2.2 : 1.6) * dt * Math.sign(f); if (surf === 2) f -= (S.veh === 'atv' ? 0.9 : 0.7) * dt * Math.sign(f);
-  if (brake) { if (f > 0.4) f -= V.br * dt; else f = Math.max(-V.rev, f - 3 * dt); }
+  if (rvs || brake) { if (f > 0.4) f -= V.br * dt; else if (rvs || K.KeyS || K.ArrowDown) f = Math.max(-V.rev, f - 5 * dt); else f = Math.min(0, f + V.br * dt); }
   if (f > cap) f -= 9 * dt;
   const hb = !!(K.Space || T.hb);
   const grip = hb ? V.ghb : (surf === 1 ? V.g1 : surf === 2 ? V.g2 : V.g3) * (wantBoost && S.veh === 'atv' ? 0.8 : 1);
@@ -480,7 +491,7 @@ function update(dt) {
     state = 'dock'; $('dkt').textContent = near.n + ' 주차 완료'; $('dkp').innerHTML = '달린 거리 <b>' + (S.dist / 1000).toFixed(2) + ' km</b> · 시간 <b>' + Math.floor(S.time / 60) + '분 ' + Math.floor(S.time % 60) + '초</b><br>최고 속도 <b>' + Math.round(S.top * 3.6) + ' km/h</b> · 들른 곳 <b>' + stops.filter(q => q.done).length + ' / ' + stops.length + '</b>'; $('dock').classList.add('on'); tone(660, 0.2, 0.2); tone(990, 0.3, 0.2, 'sine', 0.15);
   }
   lastName -= dt; if (lastName <= 0) { lastName = 0.35; updateStreet(); }
-  $('spv').textContent = Math.round(Math.abs(S.v) * 3.6);
+  $('spv').textContent = Math.round(Math.abs(S.v) * 3.6); { const r = S.v < -0.25; if (r !== S.rvOn) { S.rvOn = r; $('spu').textContent = r ? 'km/h 후진' : 'km/h'; $('trv').classList.toggle('act', r); $('rvd').classList.toggle('act', r); } }
 }
 function bumpFx() { if (S.bump < 0.3) { S.bump = 1; thump(); if (navigator.vibrate) navigator.vibrate(40); } }
 
@@ -568,7 +579,7 @@ function startIntro() {
   state = 'intro'; introT = 0; $('intro').classList.add('on'); $('load').style.opacity = 0; setTimeout(() => $('load').style.display = 'none', 600);
 }
 function skipIntro() { if (state !== 'intro') return; introT = INTRO; }
-function endIntro() { keepAwake(); $('intro').classList.remove('on'); setState('ride'); hint(COARSE ? '왼쪽 버튼으로 방향, 오른쪽 노란 버튼으로 가속' : 'W 가속 · A / D 핸들 · S 브레이크 · C 탈것 · M 지도 · V 시점', 8000); audioInit(); }
+function endIntro() { keepAwake(); $('intro').classList.remove('on'); setState('ride'); hint(COARSE ? '왼쪽 버튼으로 방향, 오른쪽 노란 버튼으로 가속' : 'W 가속 · A / D 핸들 · S 브레이크 · R 후진 · C 탈것 · M 지도 · V 시점', 8000); audioInit(); }
 
 let last = performance.now(), fpsAcc = 0, fpsN = 0, adapt = 0;
 function frame(now) {

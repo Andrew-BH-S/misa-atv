@@ -7,14 +7,14 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<meta name="apple-mobile-web-app-title" content="ATV">
+<meta name="apple-mobile-web-app-title" content="Place tour">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>미사 ATV - 하남 미사신도시 사륜 오토바이 라이딩</title>
-<meta name="description" content="하남시 미사강변도시의 실제 거리 데이터(OpenStreetMap)로 만든 1인칭 사륜 오토바이(ATV) 라이딩 게임. 브라우저에서 바로 달려 보세요.">
-<meta property="og:title" content="미사 ATV">
-<meta property="og:description" content="미사강변도시 거리와 한강 둔치를 누비는 1인칭 ATV 게임">
+<title>Andrew's place tour</title>
+<meta name="description" content="하남 미사, 수원 광교, 합천, 진주의 실제 거리를 ATV, 자전거, 스케이트보드로 달리는 게임. 브라우저에서 바로 시작하세요.">
+<meta property="og:title" content="Andrew's place tour">
+<meta property="og:description" content="하남 미사, 수원 광교, 합천, 진주를 실제 지도 위에서 달려 보세요">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: https://api.vworld.kr; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self'; manifest-src 'self'; connect-src 'self' blob: https://api.vworld.kr; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <style>
 :root{--g:#f4f1ea;--m:#bcc3cc;--ac:#ffd34d;--bg:#0d0f12cc}
@@ -78,6 +78,20 @@ body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:3;back
 @media (max-width:640px){#mm{width:150px;height:150px}#st{left:176px;bottom:24px}#st b{font-size:17px}#sp b{font-size:34px}}
 @media (pointer:coarse){#mm{width:128px;height:128px;bottom:auto;top:calc(max(14px,env(safe-area-inset-top)) + 52px)}#st{left:max(16px,env(safe-area-inset-left));bottom:auto;top:calc(max(14px,env(safe-area-inset-top)) + 186px)}#st b{font-size:16px}#st span{font-size:12px}#sp{right:auto;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));text-align:center}#sp b{font-size:32px}#bw{width:110px;margin:4px auto 0}#touch button{white-space:nowrap}#touch .sm{font-size:11px!important}#tb{font-size:14px!important}#hint{font-size:12px;bottom:max(74px,calc(env(safe-area-inset-bottom) + 64px))}}
 @media (max-width:520px){#obj{top:calc(max(14px,env(safe-area-inset-top)) + 52px);font-size:12px}#vcred{top:calc(env(safe-area-inset-top) + 124px)!important;font-size:9px!important;max-width:52vw;text-align:right}#stop{top:150px!important;width:54vw!important}#hint{bottom:calc(env(safe-area-inset-bottom) + 200px)}}
+#trv{right:calc(max(22px,env(safe-area-inset-right)) + 264px);background:#b3402acc!important}#touch #trv.act,#rvd.act{background:#e8542f!important}
+#rvd{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:calc(max(16px,env(safe-area-inset-bottom)) + 84px);padding:9px 16px;border:0;border-radius:999px;background:#b3402ad9;color:#fff;font:700 14px system-ui;cursor:pointer;pointer-events:auto;touch-action:none}
+@media (pointer:coarse){#rvd{display:none}}
+@media (pointer:coarse) and (max-width:430px){#touch button:not(.sm){width:64px;height:64px}#tr{left:calc(max(22px,env(safe-area-inset-left)) + 72px)}#tb{right:calc(max(22px,env(safe-area-inset-right)) + 104px)}}
+#start{position:fixed;inset:0;z-index:60;display:none;overflow:auto;background:linear-gradient(160deg,#0e1b2a 0%,#1d3a4e 55%,#35635f 100%);color:#fff}
+#start.on{display:block}#sbox{max-width:980px;min-height:100%;margin:0 auto;padding:max(22px,env(safe-area-inset-top)) 20px 0;display:flex;flex-direction:column}
+#start h1{margin:0;font-size:clamp(28px,4.6vw,46px);letter-spacing:-.02em}#start h2{margin:18px 0 9px;font:700 15px system-ui;color:#c4d2dc}
+.sgr{display:grid;gap:10px;grid-template-columns:repeat(4,minmax(0,1fr))}#svehs,#scourse{grid-template-columns:repeat(3,minmax(0,1fr))}
+#start .sgr button{padding:14px 15px;border-radius:14px;border:2px solid #ffffff2b;background:var(--b,#ffffff14);color:#fff;text-align:left;font:inherit;cursor:pointer}#ssm button{min-height:104px;display:flex;flex-direction:column;justify-content:flex-end}
+#start .sgr b{display:block;font:700 19px system-ui}#scourse b,#svehs b{font-size:16px}#start .sgr small{display:block;margin-top:3px;font:500 12.5px/1.4 system-ui;color:#ffffffd9}#start .sgr button.on{border-color:#ffd34d;box-shadow:0 0 0 2px #ffd34d}#start button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#sft{position:sticky;bottom:0;margin-top:auto;padding:16px 0 max(18px,env(safe-area-inset-bottom))}#sgo{width:100%;padding:15px;border:0;border-radius:14px;background:#ffd34d;color:#1a1500;font:800 19px system-ui;cursor:pointer;box-shadow:0 8px 24px #0006}
+@media (max-width:700px){#ssm{grid-template-columns:repeat(2,minmax(0,1fr))}#ssm button{min-height:84px}#scourse{grid-template-columns:1fr}#start .sgr button{padding:11px 12px}#svehs small{display:none!important}}
+@media (max-height:480px){#sbox{padding-top:max(12px,env(safe-area-inset-top));padding-bottom:12px}#start h1{font-size:26px;line-height:44px}#ssm button{min-height:58px}#start .sgr button{padding:8px 12px}#start .sgr b{font-size:16px}#start .sgr small{font-size:12px;margin-top:1px}#svehs small{display:none!important}#start h2{margin:7px 0 5px;font-size:13px}#sft{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(20px,env(safe-area-inset-right));bottom:auto;padding:0;margin:0}#sgo{width:150px;padding:10px}}
+@media (pointer:coarse) and (orientation:portrait){#sp{bottom:calc(max(22px,env(safe-area-inset-bottom)) + 176px)}#hint{bottom:calc(env(safe-area-inset-bottom) + 268px)!important}}
 #vcred{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 74px);z-index:4;font:500 10px system-ui;color:#fff;text-shadow:0 1px 2px #000;opacity:.8;pointer-events:none}
 #pause{align-items:stretch;justify-content:flex-start;background:linear-gradient(90deg,rgba(4,6,9,.92) 0%,rgba(4,6,9,.78) 34%,rgba(4,6,9,.5) 100%);backdrop-filter:blur(3px) saturate(.8)}
 #pw{position:relative;display:flex;gap:clamp(18px,4vw,64px);padding:clamp(16px,3.5vh,44px) clamp(14px,3vw,40px) 56px;width:100%;overflow:auto}
@@ -107,11 +121,21 @@ body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:3;back
  <div id="hint"></div>
  <div id="mm"><canvas id="mmc" width="264" height="264"></canvas><div id="mmN">N</div></div>
  <div id="st"><b id="stn">미사강변도시</b><span id="stc"></span></div>
- <div id="sp"><b id="spv">0</b><span>km/h</span><div id="bw"><div id="bb"></div></div></div>
+ <button id="rvd" aria-label="후진">후진 <kbd>R</kbd></button>
+ <div id="sp"><b id="spv">0</b><span id="spu">km/h</span><div id="bw"><div id="bb"></div></div></div>
 </div>
-<div id="touch"><button id="tl">&#9664;</button><button id="tr">&#9654;</button><button id="tb">브레이크</button><button id="tp">가속</button><button id="ts" class="sm">부스트</button><button id="thb" class="sm">드리프트</button><button id="tv" class="sm">시점</button><button id="tbell" class="sm">경적</button></div>
-<div id="intro"><h1>미사 ATV</h1><p>하남시 미사강변도시 · 한강 · 조정경기장</p><small id="introS">아무 키나 누르면 바로 출발</small></div>
-<div id="load"><b>미사 ATV</b><span id="lmsg">거리를 짓는 중…</span><div id="lbarw"><div id="lbar"></div></div></div>
+<div id="touch"><button id="tl">&#9664;</button><button id="tr">&#9654;</button><button id="tb">브레이크</button><button id="trv" class="sm">후진</button><button id="tp">가속</button><button id="ts" class="sm">부스트</button><button id="thb" class="sm">드리프트</button><button id="tv" class="sm">시점</button><button id="tbell" class="sm">경적</button></div>
+<div id="intro"><h1>Andrew's place tour</h1><p></p><small id="introS">아무 키나 누르면 바로 출발</small></div>
+<div id="start" role="dialog" aria-label="지역 선택"><div id="sbox"><h1>Andrew's place tour</h1>
+<h2>지역 선택</h2><div id="ssm" class="sgr">
+<button data-sm="misa" style="--b:linear-gradient(135deg,#2f6bb0,#4f9ab5)"><b>하남 미사</b><small>센텀팰리스 정문 출발</small></button>
+<button data-sm="gwanggyo" style="--b:linear-gradient(135deg,#1f7558,#5e9650)"><b>수원 광교</b><small>아주대 정문 출발</small></button>
+<button data-sm="hapcheon" style="--b:linear-gradient(135deg,#66762e,#978142)"><b>합천</b><small>율곡농협 정문 출발</small></button>
+<button data-sm="jinju" style="--b:linear-gradient(135deg,#94472f,#b87a3a)"><b>진주</b><small>대아고 정문 출발</small></button></div>
+<h2>코스</h2><div id="scourse" class="sgr"></div>
+<h2>탈것</h2><div id="svehs" class="sgr"><button data-sv="atv"><b>ATV</b><small>빠르고 거칠게</small></button><button data-sv="bike"><b>자전거</b><small>가볍고 안정적으로</small></button><button data-sv="skate"><b>스케이트보드</b><small>발로 밀며 느긋하게</small></button></div>
+<div id="sft"><button id="sgo">출발</button></div></div></div>
+<div id="load"><b>Andrew's place tour</b><span id="lmsg">거리를 짓는 중…</span><div id="lbarw"><div id="lbar"></div></div></div>
 <div id="pause" class="ov menu"><div id="pw">
 <nav id="pm" aria-label="메뉴">
 <button class="mi sel" id="bresume">계속 달리기</button>
@@ -135,13 +159,13 @@ body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:3;back
 <section id="pf" class="pn"><h3>들른 곳</h3><div id="finds"></div></section>
 <section id="ps" class="pn"><h3>설정</h3><div class="sg">
 <button id="bsat">위성 지면</button><button id="bname">지명 표시</button><button id="btilt">기울기 조향: 끔</button><button id="bfs">전체화면</button><button id="btod">시간대: 낮</button><button id="bsnd2">소리: 켬</button><button id="bshd">그림자: 켬</button></div></section>
-<section id="pc" class="pn"><h3>조작법</h3><table class="k"><tr><td><kbd>W</kbd> <kbd>↑</kbd></td><td>가속</td></tr><tr><td><kbd>A</kbd><kbd>D</kbd> <kbd>←</kbd><kbd>→</kbd></td><td>핸들</td></tr><tr><td><kbd>S</kbd> <kbd>↓</kbd></td><td>브레이크 / 후진</td></tr><tr><td><kbd>Space</kbd></td><td>핸드브레이크 (드리프트)</td></tr><tr><td><kbd>Shift</kbd></td><td>부스트 (게이지 소모)</td></tr><tr><td><kbd>V</kbd></td><td>1인칭 / 3인칭 시점</td></tr><tr><td><kbd>C</kbd></td><td>ATV / 자전거 / 스케이트보드 전환</td></tr><tr><td><kbd>B</kbd></td><td>경적</td></tr><tr><td><kbd>M</kbd></td><td>지도 (휠로 확대, 클릭하면 그 근처 길로 이동)</td></tr><tr><td><kbd>N</kbd></td><td>지명 표시 켜기 / 끄기</td></tr><tr><td><kbd>T</kbd></td><td>낮 / 노을 / 밤</td></tr><tr><td>마우스 드래그</td><td>둘러보기</td></tr></table></section>
+<section id="pc" class="pn"><h3>조작법</h3><table class="k"><tr><td><kbd>W</kbd> <kbd>↑</kbd></td><td>가속</td></tr><tr><td><kbd>A</kbd><kbd>D</kbd> <kbd>←</kbd><kbd>→</kbd></td><td>핸들</td></tr><tr><td><kbd>S</kbd> <kbd>↓</kbd></td><td>브레이크 / 후진</td></tr><tr><td><kbd>R</kbd></td><td>후진 (화면의 후진 버튼과 같음)</td></tr><tr><td><kbd>Space</kbd></td><td>핸드브레이크 (드리프트)</td></tr><tr><td><kbd>Shift</kbd></td><td>부스트 (게이지 소모)</td></tr><tr><td><kbd>V</kbd></td><td>1인칭 / 3인칭 시점</td></tr><tr><td><kbd>C</kbd></td><td>ATV / 자전거 / 스케이트보드 전환</td></tr><tr><td><kbd>B</kbd></td><td>경적</td></tr><tr><td><kbd>M</kbd></td><td>지도 (휠로 확대, 클릭하면 그 근처 길로 이동)</td></tr><tr><td><kbd>N</kbd></td><td>지명 표시 켜기 / 끄기</td></tr><tr><td><kbd>T</kbd></td><td>낮 / 노을 / 밤</td></tr><tr><td>마우스 드래그</td><td>둘러보기</td></tr></table></section>
 </div>
 <footer>© OpenStreetMap contributors · 위성영상 브이월드(국토교통부)</footer></div></div>
 <div id="cred" class="ov"><div class="card"><h2>데이터 출처</h2><p>거리, 건물, 공원, 하천, 대여소 위치: OpenStreetMap 기여자 (ODbL 1.0). 건물 높이가 없는 곳은 게임이 추정했고, 상점과 이야기 속 장면은 지어낸 것입니다. 사람 모델과 걷는 동작: Microsoft Rocketbox (MIT). 자동차, ATV, 자전거, 스케이트보드 모델: 직접 제작. 3D 엔진: three.js (MIT).</p><button class="btn" id="bcx">닫기</button></div></div>
 <div id="map" class="ov"><div id="bigmap"><canvas id="bmcv"></canvas><button class="btn" id="bmc">닫기</button><div id="bmz"><button id="bmi" aria-label="확대">+</button><button id="bmo" aria-label="축소">−</button><button id="bmh">현위치</button><button id="bma">전체</button></div></div></div>
 <div id="dock" class="ov"><div class="card"><h2 id="dkt">반납 완료</h2><p id="dkp"></p><button class="btn" id="dkgo">다시 달리기</button></div></div>
 <div id="toast"></div>
-<script type="module" src="game.js?v=20261227a"></script>
+<script type="module" src="game.js?v=20261227b"></script>
 </body>
 </html>
