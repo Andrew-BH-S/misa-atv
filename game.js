@@ -18,12 +18,17 @@ localStorage.setItem('atv.map', MAPID);
 const D = await (await fetch(MAPINFO[MAPID][2])).json();
 document.title = MAPINFO[MAPID][0] + ' - 사륜 오토바이 라이딩'; document.querySelector('#intro h1').textContent = MAPINFO[MAPID][0]; document.querySelector('#intro p').textContent = MAPINFO[MAPID][1]; document.querySelector('#load b').textContent = MAPINFO[MAPID][0];
 const RURAL = MAPID === 'hapcheon' || MAPID === 'dam';
+if (RURAL) { let sd2 = 77; const r2 = () => { sd2 = (sd2 * 1664525 + 1013904223) >>> 0; return sd2 / 4294967296; }; const labs = (D.labels || []).concat(D.pois.map(p => ({ x: p.x, z: p.z })));
+  for (const r of D.roads) { if (r.k < 3 || r.k > 5 || r.w < 3) continue; const p = r.p; let acc = 0, nx2 = 10 + r2() * 20; for (let i = 0; i < p.length / 2 - 1; i++) { const x0 = p[i * 2], z0 = p[i * 2 + 1], dx = p[i * 2 + 2] - x0, dz = p[i * 2 + 3] - z0, l = Math.hypot(dx, dz); if (l < 1) continue; const ux = dx / l, uz = dz / l;
+      for (let s = 0; s < l; s += 6) { acc += 6; if (acc < nx2) continue; nx2 = acc + 16 + r2() * 28; const px = x0 + ux * s, pz = z0 + uz * s; let ok = false; for (const q of labs) if ((q.x - px) ** 2 + (q.z - pz) ** 2 < 420 * 420) { ok = true; break; } if (!ok || r2() < 0.35) continue;
+        const sd = r2() < 0.5 ? 1 : -1, off = r.w / 2 + 6 + r2() * 5, cx = px - uz * off * sd, cz = pz + ux * off * sd; const bw = 5 + r2() * 4, bl = 7 + r2() * 5, h = 3.6 + r2() * 2.2; const a = Math.atan2(ux, uz), ca = Math.cos(a), sa = Math.sin(a);
+        const c4 = [[-bw / 2, -bl / 2], [bw / 2, -bl / 2], [bw / 2, bl / 2], [-bw / 2, bl / 2]].map(([u, v]) => [cx + u * ca + v * sa, cz - u * sa + v * ca]); D.blds.push({ h, c: (r2() * 6) | 0, t: 0, p: c4.flat() }); } } } }
 setLoad(0.15, '거리를 짓는 중…');
 await new Promise(r => setTimeout(r, 30));
 
 const canvas = $('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.autoClear = false; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.autoClear = false; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25; renderer.outputColorSpace = THREE.SRGBColorSpace;
 const COARSE = matchMedia('(pointer:coarse)').matches; let SHADOW = true; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 let PR = Math.min(devicePixelRatio || 1, COARSE ? 1.25 : 1.5);
 renderer.setPixelRatio(PR);
@@ -130,8 +135,8 @@ if (docks.length < 3) { const cand = stops.filter(s => s.t === 'place' || s.t ==
 stops.forEach((s, i) => { const v = VIG[s.t]; const e = v[(Math.abs(Math.round(s.x * 7 + s.z * 3)) + i) % v.length]; s.title = e[0]; s.text = e[1]; });
 
 /* ================= markers ================= */
-const beamGeo = new THREE.CylinderGeometry(1.2, 1.2, 60, 10, 1, true).translate(0, 30, 0);
-const beamMat = new THREE.MeshBasicMaterial({ color: '#ffd34d', transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
+const beamGeo = new THREE.CylinderGeometry(0.7, 0.7, 40, 10, 1, true).translate(0, 20, 0);
+const beamMat = new THREE.MeshBasicMaterial({ color: '#ffd34d', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
 const beams = new THREE.InstancedMesh(beamGeo, beamMat, Math.max(1, stops.length)); beams.frustumCulled = false; scene.add(beams);
 const dummy = new THREE.Object3D();
 function refreshBeams() { stops.forEach((s, i) => { dummy.position.set(s.x, 0, s.z); dummy.scale.setScalar(s.done ? 0.0001 : 1); dummy.updateMatrix(); beams.setMatrixAt(i, dummy.matrix); }); beams.instanceMatrix.needsUpdate = true; }

@@ -74,7 +74,7 @@ export function buildWorld(D, scene, onProgress) {
       }
     }
   }
-  const C = { side: col('#cfcac0'), a1: col('#4b4e53'), a2: col('#565a60'), a3: col('#62666c'), foot: col('#cdc4b2'), cyc: col('#3a9470'), yel: col('#e8c445'), wht: col('#e9e9e2') };
+  const C = { side: col('#cfcac0'), a1: col('#80858b'), a2: col('#8a8e94'), a3: col('#979ba1'), foot: col('#cdc4b2'), cyc: col('#3a9470'), yel: col('#e8c445'), wht: col('#e9e9e2') };
   const roadList = [];
   D.roads.forEach((r, i) => {
     if (r.k === 0) return; // motorway not rideable, drawn darker below
@@ -203,7 +203,7 @@ export function buildWorld(D, scene, onProgress) {
   /* ---- materials & meshes ---- */
   const mkTex = (size, draw, rep = true) => { const cv = document.createElement('canvas'); cv.width = cv.height = size; const x = cv.getContext('2d'); draw(x, size); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
   const noise = (x, s, n, a0, a1, cs) => { for (let i = 0; i < n; i++) { const v = a0 + Math.random() * (a1 - a0); x.fillStyle = cs ? cs(v) : 'rgba(' + v + ',' + v + ',' + v + ',0.5)'; const r = 0.5 + Math.random() * 1.5; x.fillRect(Math.random() * s, Math.random() * s, r, r); } };
-  const texAsph = mkTex(256, (x, s) => { x.fillStyle = '#b9b9b9'; x.fillRect(0, 0, s, s); noise(x, s, 5000, 120, 235); noise(x, s, 800, 0, 70); x.strokeStyle = 'rgba(40,40,40,.35)'; x.lineWidth = 1; for (let i = 0; i < 4; i++) { x.beginPath(); let px = Math.random() * s, py = Math.random() * s; x.moveTo(px, py); for (let k = 0; k < 6; k++) { px += (Math.random() - .5) * 40; py += (Math.random() - .5) * 40; x.lineTo(px, py); } x.stroke(); } });
+  const texAsph = mkTex(256, (x, s) => { x.fillStyle = '#d4d4d4'; x.fillRect(0, 0, s, s); noise(x, s, 5000, 150, 255); noise(x, s, 800, 0, 70); x.strokeStyle = 'rgba(40,40,40,.35)'; x.lineWidth = 1; for (let i = 0; i < 4; i++) { x.beginPath(); let px = Math.random() * s, py = Math.random() * s; x.moveTo(px, py); for (let k = 0; k < 6; k++) { px += (Math.random() - .5) * 40; py += (Math.random() - .5) * 40; x.lineTo(px, py); } x.stroke(); } });
   const texGrass = mkTex(256, (x, s) => { x.fillStyle = '#c9d0b8'; x.fillRect(0, 0, s, s); for (let i = 0; i < 3500; i++) { const g = 150 + Math.random() * 90; x.strokeStyle = 'rgba(' + (g - 50) + ',' + g + ',' + (g - 80) + ',0.45)'; x.lineWidth = 1; const px = Math.random() * s, py = Math.random() * s; x.beginPath(); x.moveTo(px, py); x.lineTo(px + (Math.random() - .5) * 3, py - 2 - Math.random() * 4); x.stroke(); } noise(x, s, 600, 100, 160, v => 'rgba(' + (v - 40) + ',' + v + ',' + (v - 60) + ',0.4)'); });
   const texPave = mkTex(128, (x, s) => { x.fillStyle = '#d8d4cb'; x.fillRect(0, 0, s, s); noise(x, s, 1500, 150, 240); x.strokeStyle = 'rgba(90,86,80,.55)'; x.lineWidth = 1.2; for (let i = 0; i <= 4; i++) { x.beginPath(); x.moveTo(0, i * s / 4); x.lineTo(s, i * s / 4); x.stroke(); x.beginPath(); x.moveTo(i * s / 4 + (i % 2) * 8, 0); x.lineTo(i * s / 4 + (i % 2) * 8, s); x.stroke(); } });
   const texWater = mkTex(256, (x, s) => { x.fillStyle = '#8080ff'; x.fillRect(0, 0, s, s); for (let i = 0; i < 700; i++) { const px = Math.random() * s, py = Math.random() * s, r = 4 + Math.random() * 14; const gr = x.createRadialGradient(px, py, 0, px, py, r); const a = Math.random() < .5; gr.addColorStop(0, a ? 'rgba(170,150,255,.5)' : 'rgba(90,110,255,.5)'); gr.addColorStop(1, 'rgba(128,128,255,0)'); x.fillStyle = gr; x.fillRect(px - r, py - r, r * 2, r * 2); } });
