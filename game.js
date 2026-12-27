@@ -164,11 +164,11 @@ const steerG = new THREE.Group(); bikeRoot.add(steerG); steerG.position.set(0, 0
 mk(new THREE.CylinderGeometry(0.012, 0.012, 0.64, 8).rotateZ(Math.PI / 2), M.frame, steerG, 0, -0.42, -0.55);
 for (const sx of [-1, 1]) { mk(new THREE.CylinderGeometry(0.02, 0.02, 0.12, 8).rotateZ(Math.PI / 2), M.grip, steerG, sx * 0.3, -0.42, -0.55); mk(new THREE.BoxGeometry(0.1, 0.06, 0.13), M.glove, steerG, sx * 0.275, -0.41, -0.55); const fa = mk(new THREE.CylinderGeometry(0.04, 0.05, 0.5, 8), M.skin, steerG, sx * 0.3, -0.58, -0.32); fa.rotation.x = -1.0; }
 mk(new THREE.CylinderGeometry(0.02, 0.02, 0.4, 8).rotateX(0.6), M.frame, steerG, 0, -0.6, -0.65);
-mk(new THREE.BoxGeometry(0.36, 0.17, 0.3), M.grip, steerG, 0, -0.52, -0.82);
-mk(new THREE.BoxGeometry(0.38, 0.03, 0.32), M.blue, steerG, 0, -0.43, -0.82);
+
+
 const fw = new THREE.Group(); steerG.add(fw);
 for (const sx of [-1, 1]) { mk(new THREE.BoxGeometry(0.34, 0.05, 0.62), M.blue, steerG, sx * 0.62, -0.62, -1.15); mk(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 6).rotateX(1.2), M.frame, steerG, sx * 0.3, -0.7, -0.8); }
-mk(new THREE.BoxGeometry(0.7, 0.08, 1.0), M.blue, steerG, 0, -0.62, -1.0);
+mk(new THREE.BoxGeometry(0.5, 0.06, 0.8), M.blue, steerG, 0, -0.75, -1.0);
 const dsp = document.createElement('canvas'); dsp.width = 128; dsp.height = 64; const dctx = dsp.getContext('2d'); const dtex = new THREE.CanvasTexture(dsp);
 const disp = mk(new THREE.PlaneGeometry(0.14, 0.07), new THREE.MeshBasicMaterial({ map: dtex }), steerG, 0, -0.395, -0.5); disp.rotation.x = -0.9;
 let lastDisp = -1;
@@ -431,7 +431,7 @@ function frame(now) {
   // bike model
   steerG.rotation.y = -S.steer * 0.32; drawDisp(Math.abs(S.v) * 3.6);
   bikeRoot.position.set(0, S.stand ? -0.03 : 0, 0); bikeRoot.rotation.z = -S.steer * 0.04;
-  atv.position.set(S.x, S.bump * 0.05, S.z); atv.rotation.set(0, S.yaw + Math.PI, 0); atv.rotation.z = S.steer * Math.min(1, Math.abs(S.v) / 16) * 0.12; for (const t of wheels) t.parent.rotation.x -= S.v * dt * 2.6; for (const f of frontW) f.rotation.y = S.steer * 0.4 * -1;
+  atv.position.set(S.x, S.bump * 0.05, S.z); atv.rotation.set(0, S.yaw, 0); atv.rotation.z = S.steer * Math.min(1, Math.abs(S.v) / 16) * 0.12; for (const t of wheels) t.parent.rotation.x -= S.v * dt * 2.6; for (const f of frontW) f.rotation.y = S.steer * 0.4 * -1;
   atv.visible = S.view === 0 || state === 'intro'; dustTick(dt);
   bikeCam.quaternion.identity(); bikeCam.position.set(0, 0, 0);
   if (state === 'ride' || state === 'pause' || state === 'map' || state === 'dock') { drawMini(); }
