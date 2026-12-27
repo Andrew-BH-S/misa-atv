@@ -30,11 +30,17 @@ class Buf {
 const Z0 = [0, 0];
 const UP = [0, 1, 0];
 
+export function roadGrid(D) { // distance from a point to the closest road edge (negative = on a road)
+  const C = 24, g = new Map(); for (const r of D.roads) { const p = r.p, h = r.w / 2; for (let i = 0; i < p.length / 2 - 1; i++) { const s = [p[i * 2], p[i * 2 + 1], p[i * 2 + 2], p[i * 2 + 3], h]; const x0 = Math.floor((Math.min(s[0], s[2]) - h - 3) / C), x1 = Math.floor((Math.max(s[0], s[2]) + h + 3) / C), z0 = Math.floor((Math.min(s[1], s[3]) - h - 3) / C), z1 = Math.floor((Math.max(s[1], s[3]) + h + 3) / C); for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const k = x * 100003 + z; const a = g.get(k); a ? a.push(s) : g.set(k, [s]); } } }
+  return (x, z) => { const a = g.get(Math.floor(x / C) * 100003 + Math.floor(z / C)); let b = 99; if (a) for (const s of a) { const dx = s[2] - s[0], dz = s[3] - s[1], l = dx * dx + dz * dz; let t = l ? ((x - s[0]) * dx + (z - s[1]) * dz) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const d = Math.hypot(x - s[0] - dx * t, z - s[1] - dz * t) - s[4]; if (d < b) b = d; } return b; };
+}
 export function buildWorld(D, scene, onProgress) {
-  const layers = { cover: new Map(), water: new Map(), side: new Map(), road: new Map(), mark: new Map(), bld: new Map(), lamp: new Map() };
-  const get = (L, x, z) => { const k = Math.floor(x / TS) + ',' + Math.floor(z / TS); let b = layers[L].get(k); if (!b) { b = new Buf(L === 'cover' || L === 'water' || L === 'side' || L === 'road' || L === 'mark'); layers[L].set(k, b); } return b; };
+  const gap = roadGrid(D); let trL = 0, pkL = 0; for (const r of D.roads) { let l = 0; for (let i = 2; i < r.p.length; i += 2) l += Math.hypot(r.p[i] - r.p[i - 2], r.p[i + 1] - r.p[i - 1]); if (r.k >= 1 && r.k <= 5 && r.w >= 5) trL += l; if (r.k >= 3 && r.k <= 4 && r.w >= 6) pkL += l; }
+  const TK = Math.min(1, 13000 / (trL / 13.5 * 1.28)), PK = Math.min(1, 2500 / (pkL / 13.5 * 0.5));
+  const layers = { cover: new Map(), water: new Map(), side: new Map(), shd: new Map(), road: new Map(), mark: new Map(), bld: new Map(), lamp: new Map() };
+  const get = (L, x, z) => { const k = Math.floor(x / TS) + ',' + Math.floor(z / TS); let b = layers[L].get(k); if (!b) { b = new Buf(L === 'cover' || L === 'water' || L === 'side' || L === 'shd' || L === 'road' || L === 'mark'); layers[L].set(k, b); } return b; };
   const trees = new Map(), parked = new Map(), treeHash = new Map();
-  const addTree = (x, z, s, c) => { getL(trees, x, z).push([x, z, s, c]); const hk = Math.floor(x / 6) + ',' + Math.floor(z / 6); (treeHash.get(hk) || treeHash.set(hk, []).get(hk)).push([x, z]); };
+  const addTree = (x, z, s, c) => { if (gap(x, z) < 0.7) return; getL(trees, x, z).push([x, z, s, c]); const hk = Math.floor(x / 6) + ',' + Math.floor(z / 6); (treeHash.get(hk) || treeHash.set(hk, []).get(hk)).push([x, z]); };
   const getL = (m, x, z) => { const k = Math.floor(x / TS) + ',' + Math.floor(z / TS); let a = m.get(k); if (!a) { a = []; m.set(k, a); } return a; };
 
   /* ---- ribbons ---- */
@@ -75,12 +81,13 @@ export function buildWorld(D, scene, onProgress) {
     }
   }
   const C = { side: col('#cfcac0'), a1: col('#80858b'), a2: col('#8a8e94'), a3: col('#979ba1'), foot: col('#cdc4b2'), cyc: col('#3a9470'), yel: col('#e8c445'), wht: col('#e9e9e2') };
+  C.shoulder = col('#9a9486'); const towns = (D.pois || []).filter(p => /군청|면사무소|읍사무소|율곡농협/.test(p.n)); const inTown = p => { const m = (p.length >> 2) * 2; return towns.some(t => Math.hypot(t.x - p[m], t.z - p[m + 1]) < (/군청|읍/.test(t.n) ? 900 : 260)); };
   const roadList = [];
   D.roads.forEach((r, i) => {
     if (r.k === 0) return; // motorway not rideable, drawn darker below
     const pts = r.p; if (pts.length < 4) return;
     const w = r.w;
-    if (r.k <= 4 && w >= 5) ribbon('side', pts, w + 5, 0.03, C.side);
+    if (r.k <= 4 && w >= 5) { if (!D.rural || inTown(pts)) ribbon('side', pts, w + 5, 0.03, C.side); else ribbon('shd', pts, w + 1.6, 0.03, C.shoulder); }
     if (r.k === 6) ribbon('road', pts, w, 0.06, C.foot);
     else if (r.k === 7) ribbon('road', pts, w, 0.075, C.cyc);
     else ribbon('road', pts, w, 0.06, r.k <= 3 ? C.a1 : r.k === 4 ? C.a2 : C.a3);
@@ -114,6 +121,7 @@ export function buildWorld(D, scene, onProgress) {
   /* ---- buildings ---- */
   const PAL = ['#ece8df', '#dcd6c9', '#cfd6dc', '#e4d3c0', '#c8ced4', '#c4b3a2'].map(col);
   const ACC = ['#c7634f', '#4f7fb0', '#d0a64a', '#5f9a78', '#8b6fb0', '#cf7f9a'].map(col);
+  const RTILE = ['#3d5f8a', '#a5533a', '#5d636b', '#3f6b52', '#7d4a36', '#4a5058'].map(col);
   const ROOF = col('#8d9094'), ROOF2 = col('#a8796a');
   for (const bd of D.blds) {
     const p = bd.p, n = p.length / 2; if (n < 3) continue;
@@ -124,18 +132,26 @@ export function buildWorld(D, scene, onProgress) {
     const base = PAL[bd.c]; const v = 0.92 + hash(Math.round(cx), Math.round(cz)) * 0.12;
     const wc = [base[0] * v, base[1] * v, base[2] * v];
     const acc = bd.t && bd.h > 20 ? ACC[(Math.abs(Math.round(cx * 3 + cz)) % 6)] : null;
-    const split = acc ? bd.h - 3.6 : bd.h;
+    const split = acc ? bd.h - 3.6 : bd.h; const vo = bd.h < 7 ? 3 : 0;
     let u = 0;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n; const x0 = p[i * 2], z0 = p[i * 2 + 1], x1 = p[j * 2], z1 = p[j * 2 + 1];
       const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz); if (len < 0.05) continue;
       const nm = [sgn * dz / len, 0, -sgn * dx / len];
       const u1 = u + len;
-      buf.tri([x0, 0, z0], [x1, 0, z1], [x1, split, z1], nm, wc, [u, 0], [u1, 0], [u1, split]);
-      buf.tri([x0, 0, z0], [x1, split, z1], [x0, split, z0], nm, wc, [u, 0], [u1, split], [u, split]);
+      buf.tri([x0, 0, z0], [x1, 0, z1], [x1, split, z1], nm, wc, [u, vo], [u1, vo], [u1, split + vo]);
+      buf.tri([x0, 0, z0], [x1, split, z1], [x0, split, z0], nm, wc, [u, vo], [u1, split + vo], [u, split + vo]);
       if (acc) { buf.tri([x0, split, z0], [x1, split, z1], [x1, bd.h, z1], nm, acc, [-9999, 0], [-9999, 0], [-9999, 0]); buf.tri([x0, split, z0], [x1, bd.h, z1], [x0, bd.h, z0], nm, acc, [-9999, 0], [-9999, 0], [-9999, 0]); }
       u = u1;
     }
+    if (n === 4 && (bd.r || D.rural && bd.h < 7)) { // pitched roof with eaves
+      const q = [0, 1, 2, 3].map(i => [p[i * 2], p[i * 2 + 1]]); if (Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) > Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1])) q.push(q.shift());
+      const w = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), L = Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1]); if (w > 2 && w < 16) {
+        const lx = (q[2][0] - q[1][0]) / L, lz = (q[2][1] - q[1][1]) / L, wx = (q[1][0] - q[0][0]) / w, wz = (q[1][1] - q[0][1]) / w, e = 0.55, rh = Math.min(2.3, w * 0.27), y0 = bd.h - rh * e / (w / 2), y1 = bd.h + rh;
+        const P = (i, a, b2, y) => [q[i][0] + wx * a + lx * b2, y, q[i][1] + wz * a + lz * b2]; const A = P(0, -e, -e, y0), B = P(1, e, -e, y0), Cc = P(2, e, e, y0), Dd = P(3, -e, e, y0), hip = Math.min(L * 0.22, w * 0.32) * ((bd.r || bd.c) % 2);
+        const R0 = [cx - lx * (L / 2 + e - hip), y1, cz - lz * (L / 2 + e - hip)], R1 = [cx + lx * (L / 2 + e - hip), y1, cz + lz * (L / 2 + e - hip)]; const rc = RTILE[(bd.r || bd.c) % 6], sl = rh / (w / 2), N = (x, z) => { const l = Math.hypot(1, sl); return [x * sl / l, 1 / l, z * sl / l]; }, X9 = [-9999, 0];
+        const nr = N(wx, wz), nl = N(-wx, -wz); buf.tri(B, Cc, R1, nr, rc, X9, X9, X9); buf.tri(B, R1, R0, nr, rc, X9, X9, X9); buf.tri(A, Dd, R1, nl, rc, X9, X9, X9); buf.tri(A, R1, R0, nl, rc, X9, X9, X9);
+        const gc = hip ? rc : wc, f = hip ? 0.7 : 0; buf.tri(A, B, R0, [-lx, f, -lz], gc, X9, X9, X9); buf.tri(Dd, Cc, R1, [lx, f, lz], gc, X9, X9, X9); buf.tri(A, B, Cc, [0, -1, 0], wc, X9, X9, X9); buf.tri(A, Cc, Dd, [0, -1, 0], wc, X9, X9, X9); continue; } }
     const pts = []; for (let i = 0; i < n; i++) pts.push(new THREE.Vector2(p[i * 2], p[i * 2 + 1]));
     let tri; try { tri = THREE.ShapeUtils.triangulateShape(pts, []); } catch (e) { tri = []; }
     const rc = bd.h < 12 && !bd.t ? ROOF2 : ROOF;
@@ -173,16 +189,16 @@ export function buildWorld(D, scene, onProgress) {
         const px = x0 + ux * s, pz = z0 + uz * s;
         if (acc >= nextTree) {
           nextTree = acc + 9 + rnd() * 9;
-          if (r.k <= 5 && r.w >= 5 && treeCount < 14000 && rnd() < 0.8) {
+          if (r.k <= 5 && r.w >= 5 && treeCount < 14000 && rnd() < 0.8 * TK) {
             for (const sd of [1, -1]) if (rnd() < 0.8) { const off = half + 1.6 + rnd() * 0.5; addTree(px + nx * off * sd, pz + nz * off * sd, 0.75 + rnd() * 0.6, (rnd() * 6) | 0); treeCount++; }
           } else if (r.k === 7 && treeCount < 14000 && rnd() < 0.45) { const sd = rnd() < 0.5 ? 1 : -1; const off = half + 2.2; addTree(px + nx * off * sd, pz + nz * off * sd, 0.8 + rnd() * 0.6, (rnd() * 6) | 0); treeCount++; }
         }
         if (r.k >= 1 && r.k <= 4 && acc >= nextLamp) {
           nextLamp = acc + 32; if (r.w >= 6) { const sd = (Math.floor(acc / 32) % 2) ? 1 : -1; const off = half + 0.9; lampBox(get('lamp', px, pz), px + nx * off * sd, pz + nz * off * sd, Math.atan2(-nz * sd, -nx * sd)); }
         }
-        if ((r.k === 4 || r.k === 3 || r.k === 5) && r.w >= 4 && acc >= nextPark && parkedCount < 2600) {
+        if ((r.k === 4 || r.k === 3) && r.w >= 6 && acc >= nextPark && parkedCount < 2600) {
           nextPark = acc + 6.5 + rnd() * 14;
-          if (rnd() < 0.5) { const sd = rnd() < 0.5 ? 1 : -1; const off = half - 1.05; const X = px + nx * off * sd, Zp = pz + nz * off * sd; getL(parked, X, Zp).push([X, Zp, Math.atan2(ux, uz), (rnd() * 8) | 0]); parkedCount++; const hk = Math.floor(X / 6) + ',' + Math.floor(Zp / 6); (parkedHash.get(hk) || parkedHash.set(hk, []).get(hk)).push([X, Zp]); }
+          if (rnd() < 0.5 * PK) { const sd = rnd() < 0.5 ? 1 : -1; const off = half - 0.75; const X = px + nx * off * sd, Zp = pz + nz * off * sd; getL(parked, X, Zp).push([X, Zp, Math.atan2(ux, uz), (rnd() * 8) | 0]); parkedCount++; const hk = Math.floor(X / 6) + ',' + Math.floor(Zp / 6); (parkedHash.get(hk) || parkedHash.set(hk, []).get(hk)).push([X, Zp]); }
         }
       }
     }
@@ -207,12 +223,13 @@ export function buildWorld(D, scene, onProgress) {
   const texGrass = mkTex(256, (x, s) => { x.fillStyle = '#c9d0b8'; x.fillRect(0, 0, s, s); for (let i = 0; i < 3500; i++) { const g = 150 + Math.random() * 90; x.strokeStyle = 'rgba(' + (g - 50) + ',' + g + ',' + (g - 80) + ',0.45)'; x.lineWidth = 1; const px = Math.random() * s, py = Math.random() * s; x.beginPath(); x.moveTo(px, py); x.lineTo(px + (Math.random() - .5) * 3, py - 2 - Math.random() * 4); x.stroke(); } noise(x, s, 600, 100, 160, v => 'rgba(' + (v - 40) + ',' + v + ',' + (v - 60) + ',0.4)'); });
   const texPave = mkTex(128, (x, s) => { x.fillStyle = '#d8d4cb'; x.fillRect(0, 0, s, s); noise(x, s, 1500, 150, 240); x.strokeStyle = 'rgba(90,86,80,.55)'; x.lineWidth = 1.2; for (let i = 0; i <= 4; i++) { x.beginPath(); x.moveTo(0, i * s / 4); x.lineTo(s, i * s / 4); x.stroke(); x.beginPath(); x.moveTo(i * s / 4 + (i % 2) * 8, 0); x.lineTo(i * s / 4 + (i % 2) * 8, s); x.stroke(); } });
   const texWater = mkTex(256, (x, s) => { x.fillStyle = '#8080ff'; x.fillRect(0, 0, s, s); for (let i = 0; i < 700; i++) { const px = Math.random() * s, py = Math.random() * s, r = 4 + Math.random() * 14; const gr = x.createRadialGradient(px, py, 0, px, py, r); const a = Math.random() < .5; gr.addColorStop(0, a ? 'rgba(170,150,255,.5)' : 'rgba(90,110,255,.5)'); gr.addColorStop(1, 'rgba(128,128,255,0)'); x.fillStyle = gr; x.fillRect(px - r, py - r, r * 2, r * 2); } });
-  texWater.colorSpace = THREE.NoColorSpace;
+  texWater.colorSpace = THREE.NoColorSpace; texPave.repeat.set(4, 4); texAsph.repeat.set(2.5, 2.5);
   const lam = (o) => new THREE.MeshLambertMaterial(Object.assign({ vertexColors: true }, o));
   const mats = {
     cover: lam({ map: texGrass, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 0 }),
     water: new THREE.MeshPhongMaterial({ color: '#4c88ad', specular: '#ffffff', shininess: 120, normalMap: texWater, normalScale: new THREE.Vector2(0.45, 0.45), transparent: true, opacity: 0.88, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     side: lam({ map: texPave, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    shd: lam({ map: texAsph, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     road: lam({ map: texAsph, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     mark: lam({ polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
     lamp: lam({ side: THREE.DoubleSide }),
@@ -232,11 +249,11 @@ if (vW.x > -5000.0) { vec2 f = vec2(fract(vW.x / 3.1), fract(vW.y / 3.0)); win =
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, .82, .45) * win * lit * uNight * .9;');
   };
   const root = new THREE.Group(); scene.add(root);
-  const order = ['cover', 'water', 'side', 'road', 'mark', 'bld', 'lamp'];
+  const order = ['cover', 'water', 'side', 'shd', 'road', 'mark', 'bld', 'lamp'];
   for (const L of order) for (const [k, b] of layers[L]) { if (!b.p.length) continue; const m = new THREE.Mesh(b.geo(), mats[L]); m.matrixAutoUpdate = false; m.frustumCulled = true; m.userData.L = L; m.receiveShadow = L !== 'water'; m.castShadow = L === 'bld' || L === 'lamp'; root.add(m); }
 
   // trees (instanced per tile)
-  const treeGeo = makeTreeGeo(), carGeo = makeCarGeo();
+  const treeGeo = makeTreeGeo(D.lite), carGeo = makeCarGeo();
   const tm = new THREE.MeshLambertMaterial({ vertexColors: true });
   const tmp = new THREE.Object3D(), cc = new THREE.Color();
   for (const [k, arr] of trees) {
@@ -245,14 +262,14 @@ if (vW.x > -5000.0) { vec2 f = vec2(fract(vW.x / 3.1), fract(vW.y / 3.0)); win =
     im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.castShadow = true; im.receiveShadow = true; root.add(im);
   }
   const CARC = ['#f2f2f0', '#2b2e33', '#9aa0a6', '#c9372c', '#2f5d9b', '#d8d3c4', '#4a4f55', '#7a1f1f'];
-  const cm = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const cm = new THREE.MeshLambertMaterial({ vertexColors: true }), lowCars = new Map();
   for (const [k, arr] of parked) {
     const im = new THREE.InstancedMesh(carGeo, cm, arr.length);
     arr.forEach((t, i) => { tmp.position.set(t[0], 0, t[1]); tmp.rotation.set(0, t[2], 0); tmp.scale.set(1, 1, 1); tmp.updateMatrix(); im.setMatrixAt(i, tmp.matrix); cc.set(CARC[t[3]]); im.setColorAt(i, cc); });
-    im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.castShadow = true; root.add(im);
+    im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.castShadow = true; root.add(im); lowCars.set(k, { im, arr });
   }
   onProgress && onProgress(1);
-  return { root, uNight, waterMat: mats.water, texGrass, carGeo, carMat: cm, parkedHash, treeHash, treeCount, parkedCount, CARC };
+  return { lowCars, root, uNight, waterMat: mats.water, texGrass, carGeo, carMat: cm, parkedHash, treeHash, treeCount, parkedCount, CARC };
 }
 
 export function pip(p, x, z) {
@@ -274,10 +291,12 @@ function merge(list) {
   return g;
 }
 function paint(g, c) { const n = g.attributes.position.count; const a = []; for (let i = 0; i < n; i++) a.push(c[0], c[1], c[2]); g.setAttribute('color', new THREE.Float32BufferAttribute(a, 3)); return g; }
-export function makeTreeGeo() {
+export function makeTreeGeo(lite) {
   const trunk = paint(new THREE.CylinderGeometry(0.12, 0.2, 2.6, 5).translate(0, 1.3, 0), col('#6b4f3a'));
-  const crown = paint(new THREE.IcosahedronGeometry(1.9, 0).scale(1, 1.15, 1).translate(0, 4.0, 0), [1, 1, 1]);
-  return merge([trunk, crown]);
+  const blobs = [[0, 4.3, 0, 1.7], [0.85, 3.5, 0.35, 1.25], [-0.7, 3.55, -0.55, 1.3]].slice(0, lite ? 2 : 3).map(([x, y, z, r], bi) => { const g = new THREE.IcosahedronGeometry(r, lite && bi ? 0 : 1); const P = g.attributes.position, N = g.attributes.normal, c = [];
+    for (let i = 0; i < P.count; i++) { let a = P.getX(i), b = P.getY(i), d = P.getZ(i); const l = Math.hypot(a, b, d), j = 1 + (Math.sin(a * 7.1 + b * 3.3 + bi) * Math.cos(d * 6.3 - b * 4.7)) * 0.2; a *= j; b *= j * 0.95; d *= j; P.setXYZ(i, a + x, b + y, d + z); N.setXYZ(i, a / l * 0.8 + x * 0.2, b / l + 0.15, d / l * 0.8 + z * 0.2); const hy = (b + y - 2.4) / 3.6, k = 0.5 + Math.max(0, Math.min(1, hy)) * 0.62 + (Math.sin(a * 23 + d * 17 + b * 11) * 0.09); c.push(k, k, k * 0.95); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g; });
+  return merge([trunk, ...blobs]);
 }
 export function makeCarGeo() {
   const body = paint(new THREE.BoxGeometry(1.8, 0.75, 4.3).translate(0, 0.65, 0), [1, 1, 1]);
