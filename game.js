@@ -196,7 +196,11 @@ for (let i = 0; i < CARN; i++) { carsS.push({ ri: -1, vi: 0, s: 0, dir: 1, sp: 6
 for (let i = 0; i < PEDN; i++) { pedsS.push({ ri: -1, vi: 0, s: 0, dir: 1, sp: 1.1 + Math.random() * 0.5, side: Math.random() < 0.5 ? 1 : -1, x: 1e5, z: 1e5, ph: Math.random() * 6 }); tmpC.set(JACK[i % 8]); pedMesh.setColorAt(i, tmpC); }
 
 /* ================= player + bike model ================= */
-const S = { vx: 0, vz: 0, slip: 0, drifting: false, boost: 1, surf: 1, view: 1, x: 0, z: 0, yaw: 0, v: 0, steer: 0, stand: false, dist: 0, top: 0, time: 0, bump: 0, lookY: 0, lookP: 0, phase: 0 };
+const VEHS = {
+  atv: { n: 'ATV', v: 16, vb: 24, c3: 11, c2: 13.5, a: 8.5, ab: 12, d0: 0.5, d1: 0.006, br: 16, rev: 4, g1: 6.5, g2: 3.6, g3: 2.6, ghb: 0.9, t0: 1.9, t1: 0.05, hgt: 1.45, bump: 1 },
+  bike: { n: '자전거', v: 6.8, vb: 9.6, c3: 4.2, c2: 5.4, a: 2.6, ab: 4.4, d0: 0.25, d1: 0.012, br: 8.5, rev: 1.2, g1: 8, g2: 5.5, g3: 4.2, ghb: 2.2, t0: 1.6, t1: 0.11, hgt: 1.62, bump: 0.35 } };
+let VK2 = QS.get('veh') || localStorage.getItem('atv.veh') || 'atv'; if (!VEHS[VK2]) VK2 = 'atv';
+const S = { veh: VK2, vx: 0, vz: 0, slip: 0, drifting: false, boost: 1, surf: 1, view: 1, x: 0, z: 0, yaw: 0, v: 0, steer: 0, stand: false, dist: 0, top: 0, time: 0, bump: 0, lookY: 0, lookP: 0, phase: 0 };
 const st0 = stops.find(s => D.start && s.n.includes(D.start)) || stops.find(s => s.t === 'station') || stops.slice().sort((a, b) => (a.x * a.x + a.z * a.z) - (b.x * b.x + b.z * b.z))[0] || { x: 0, z: 0, t: 'x', n: '', done: true };
 { const sp = snap(st0.x, st0.z, 4); const sg = segs[sp.id]; const fx = sg[2] - sg[0], fz = sg[3] - sg[1]; S.x = sp.x; S.z = sp.z; S.yaw = Math.atan2(-fx, -fz); }
 stops.forEach(s => { if (s === st0) { s.done = true; } }); refreshBeams();
@@ -212,8 +216,10 @@ mk(new THREE.CylinderGeometry(0.02, 0.02, 0.4, 8).rotateX(0.6), M.frame, steerG,
 
 
 const fw = new THREE.Group(); steerG.add(fw);
-for (const sx of [-1, 1]) { mk(new THREE.BoxGeometry(0.34, 0.05, 0.62), M.blue, steerG, sx * 0.62, -0.62, -1.15); mk(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 6).rotateX(1.2), M.frame, steerG, sx * 0.3, -0.7, -0.8); }
-mk(new THREE.BoxGeometry(0.5, 0.06, 0.8), M.blue, steerG, 0, -0.75, -1.0);
+const atvCock = new THREE.Group(); steerG.add(atvCock); const bikeCock = new THREE.Group(); steerG.add(bikeCock);
+for (const sx of [-1, 1]) { mk(new THREE.BoxGeometry(0.34, 0.05, 0.62), M.blue, atvCock, sx * 0.62, -0.62, -1.15); mk(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 6).rotateX(1.2), M.frame, atvCock, sx * 0.3, -0.7, -0.8); }
+mk(new THREE.BoxGeometry(0.5, 0.06, 0.8), M.blue, atvCock, 0, -0.75, -1.0);
+{ const fwB = mk(new THREE.TorusGeometry(0.34, 0.03, 8, 28).rotateY(Math.PI / 2), M.grip, bikeCock, 0, -1.05, -0.98); mk(new THREE.CylinderGeometry(0.014, 0.014, 0.62, 8).rotateX(0.35), M.frame, bikeCock, 0, -0.85, -0.78); mk(new THREE.CylinderGeometry(0.012, 0.012, 0.7, 8).rotateZ(Math.PI / 2), M.frame, bikeCock, 0, -0.4, -0.55); mk(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshStandardMaterial({ color: '#c9a24a', metalness: 0.8, roughness: 0.3 }), bikeCock, -0.22, -0.39, -0.55); globalThis.__fwB = fwB; }
 const dsp = document.createElement('canvas'); dsp.width = 128; dsp.height = 64; const dctx = dsp.getContext('2d'); const dtex = new THREE.CanvasTexture(dsp);
 const disp = mk(new THREE.PlaneGeometry(0.14, 0.07), new THREE.MeshBasicMaterial({ map: dtex }), steerG, 0, -0.395, -0.5); disp.rotation.x = -0.9;
 let lastDisp = -1;
@@ -228,6 +234,13 @@ mk(new THREE.BoxGeometry(0.9, 0.08, 0.55), AM.body, atv, 0, 0.78, -0.95); mk(new
 mk(new THREE.BoxGeometry(0.45, 0.5, 0.28), AM.suit, atv, 0, 1.3, 0.35); mk(new THREE.SphereGeometry(0.17, 12, 10), AM.helm, atv, 0, 1.72, 0.28); mk(new THREE.BoxGeometry(0.3, 0.14, 0.4), AM.suit, atv, 0, 1.05, 0.5);
 for (const sx of [-1, 1]) { const a = mk(new THREE.CylinderGeometry(0.05, 0.05, 0.6, 6), AM.suit, atv, sx * 0.3, 1.25, -0.05); a.rotation.x = 1.1; }
 atv.traverse(o => { if (o.isMesh) o.castShadow = true; });
+const bik = new THREE.Group(); scene.add(bik); const bikW = [];
+{ const mt = { fr: new THREE.MeshLambertMaterial({ color: '#2d6cdf' }), tire: new THREE.MeshLambertMaterial({ color: '#16181b' }), dark: AM.dark };
+  for (const wz of [-0.62, 0.62]) { const wg = new THREE.Group(); wg.position.set(0, 0.34, wz); wg.add(new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.03, 8, 24).rotateY(Math.PI / 2), mt.tire)); for (let i = 0; i < 6; i++) { const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.64, 4).rotateZ(Math.PI / 2), mt.dark); sp.rotation.x = i * Math.PI / 6; wg.add(sp); } bik.add(wg); bikW.push(wg); }
+  const tube = (a, b, r = 0.022) => { const d = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)); const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 6), mt.fr); m.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); bik.add(m); };
+  tube([0, 0.34, 0.62], [0, 0.62, 0.15]); tube([0, 0.62, 0.15], [0, 0.82, -0.18]); tube([0, 0.34, 0.62], [0, 0.82, -0.18]); tube([0, 0.34, -0.62], [0, 0.82, -0.18]); tube([0, 0.34, -0.62], [0, 0.62, 0.15]); tube([0, 0.82, -0.18], [0, 0.98, -0.34]); mk(new THREE.CylinderGeometry(0.012, 0.012, 0.58, 6).rotateZ(Math.PI / 2), mt.dark, bik, 0, 1.0, -0.36); mk(new THREE.BoxGeometry(0.16, 0.05, 0.28), AM.seat, bik, 0, 0.88, 0.2);
+  mk(new THREE.BoxGeometry(0.34, 0.5, 0.2), AM.suit, bik, 0, 1.22, 0.02).rotation.x = 0.35; mk(new THREE.SphereGeometry(0.14, 12, 10), AM.helm, bik, 0, 1.62, -0.12); for (const sx of [-1, 1]) { const a = mk(new THREE.CylinderGeometry(0.04, 0.04, 0.55, 6), AM.suit, bik, sx * 0.24, 1.16, -0.2); a.rotation.x = 1.0; const l = mk(new THREE.CylinderGeometry(0.06, 0.05, 0.55, 6), AM.dark, bik, sx * 0.13, 0.65, 0.05); l.rotation.x = 0.35; } }
+bik.traverse(o => { if (o.isMesh) o.castShadow = true; });
 const hl = mk(new THREE.BoxGeometry(0.3, 0.12, 0.06), new THREE.MeshBasicMaterial({ color: '#fff7c8' }), atv, 0, 0.82, -1.24);
 const SKN = 400; const skGeo = new THREE.PlaneGeometry(0.28, 0.9).rotateX(-Math.PI / 2); const skM = new THREE.InstancedMesh(skGeo, new THREE.MeshBasicMaterial({ color: '#111', transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), SKN); skM.frustumCulled = false; scene.add(skM); let skI = 0; const skD = new THREE.Object3D(); skM.count = 0;
 function skid() { for (const sx of [-0.55, 0.55]) { skD.position.set(S.x + Math.cos(S.yaw) * sx + Math.sin(S.yaw) * -0.85 * -1, 0.06, S.z - Math.sin(S.yaw) * sx + Math.cos(S.yaw) * 0.85); skD.rotation.set(0, Math.atan2(S.vx, S.vz), 0); skD.updateMatrix(); skM.setMatrixAt(skI % SKN, skD.matrix); skI++; } skM.count = Math.min(SKN, skI); skM.instanceMatrix.needsUpdate = true; }
@@ -294,6 +307,7 @@ if (matchMedia('(pointer:coarse)').matches) $('touch').classList.add('on');
 $('bpause').onclick = () => togglePause(); $('bmap').onclick = () => toggleMap(); $('btime').onclick = () => cycleTod(); $('bsnd').onclick = () => { muted = !muted; if (AC) muted ? AC.suspend() : AC.resume(); toast(muted ? '소리 끔' : '소리 켬'); audioInit(); };
 $('bresume').onclick = () => setState('ride'); $('bcred').onclick = () => $('cred').classList.add('on'); $('bcx').onclick = () => $('cred').classList.remove('on'); $('bmc').onclick = () => toggleMap();
 $('dkgo').onclick = () => { $('dock').classList.remove('on'); state = 'ride'; dockCool = performance.now() + 20000; };
+const vbtns = document.querySelectorAll('#vehsel button'); const setVeh = v => { S.veh = v; localStorage.setItem('atv.veh', v); vbtns.forEach(b => b.classList.toggle('on', b.dataset.v === v)); S.vx *= 0.5; S.vz *= 0.5; document.querySelector('#intro p').textContent = MAPINFO[MAPID][1]; toast('탈것: ' + VEHS[v].n); }; vbtns.forEach(b => { b.classList.toggle('on', b.dataset.v === S.veh); b.onclick = () => setVeh(b.dataset.v); }); addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat && state !== 'intro') setVeh(S.veh === 'atv' ? 'bike' : 'atv'); });
 document.querySelectorAll('#mapsel button').forEach(b => { if (b.dataset.m === MAPID) b.classList.add('on'); b.onclick = () => { localStorage.setItem('atv.map', b.dataset.m); location.search = '?map=' + b.dataset.m; }; });
 let tiltOn = false; const btilt = $('btilt');
 btilt.onclick = async () => { if (!tiltOn) { try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') { toast('기울기 권한이 거부되었어요'); return; } } } catch (e) { } tiltOn = true; } else tiltOn = false; btilt.textContent = '기울기 조향: ' + (tiltOn ? '켬' : '끔'); };
@@ -401,20 +415,20 @@ function update(dt) {
   const pedal = K.KeyW || K.ArrowUp || T.p, brake = K.KeyS || K.ArrowDown || T.b; const sin = clamp(((K.KeyD || K.ArrowRight || T.r) ? 1 : 0) - ((K.KeyA || K.ArrowLeft || T.l) ? 1 : 0) + T.tilt, -1, 1);
   const wantBoost = (K.ShiftLeft || K.ShiftRight || S.standLatch) && pedal && S.boost > 0.02; S.stand = !!wantBoost;
   S.boost = clamp(S.boost + (wantBoost ? -0.4 : 0.15) * dt, 0, 1); $('bb').style.width = (S.boost * 100) + '%';
-  const vmax = wantBoost ? 30 : 21; const surf = S.surf = terr(S.x, S.z) || 3;
-  const cap = surf === 3 ? 13 : surf === 2 ? 17 : vmax;
+  const V = VEHS[S.veh]; const vmax = wantBoost ? V.vb : V.v; const surf = S.surf = terr(S.x, S.z) || 3;
+  const cap = surf === 3 ? V.c3 * (wantBoost ? 1.2 : 1) : surf === 2 ? V.c2 * (wantBoost ? 1.2 : 1) : vmax;
   const fx = -Math.sin(S.yaw), fz = -Math.cos(S.yaw), rx = Math.cos(S.yaw), rz = -Math.sin(S.yaw);
   let f = S.vx * fx + S.vz * fz, lat = S.vx * rx + S.vz * rz;
-  if (pedal) f += (wantBoost ? 14 : 9.5) * (1 - clamp(f / vmax, 0, 1)) * dt;
-  f -= (0.5 + 0.006 * f * f) * dt * Math.sign(f) * (pedal ? 0.4 : 1);
-  if (surf === 3) f -= 2.2 * dt * Math.sign(f); if (surf === 2) f -= 0.9 * dt * Math.sign(f);
-  if (brake) { if (f > 0.4) f -= 17 * dt; else f = Math.max(-4.5, f - 5 * dt); }
+  if (pedal) f += (wantBoost ? V.ab : V.a) * (1 - clamp(f / vmax, 0, 1)) * dt;
+  f -= (V.d0 + V.d1 * f * f) * dt * Math.sign(f) * (pedal ? 0.4 : 1);
+  if (surf === 3) f -= (S.veh === 'atv' ? 2.2 : 1.6) * dt * Math.sign(f); if (surf === 2) f -= (S.veh === 'atv' ? 0.9 : 0.7) * dt * Math.sign(f);
+  if (brake) { if (f > 0.4) f -= V.br * dt; else f = Math.max(-V.rev, f - 3 * dt); }
   if (f > cap) f -= 9 * dt;
   const hb = !!(K.Space || T.hb);
-  const grip = hb ? 0.9 : (surf === 1 ? 6.5 : surf === 2 ? 3.6 : 2.6) * (wantBoost ? 0.8 : 1);
+  const grip = hb ? V.ghb : (surf === 1 ? V.g1 : surf === 2 ? V.g2 : V.g3) * (wantBoost && S.veh === 'atv' ? 0.8 : 1);
   lat *= Math.exp(-grip * dt); if (hb) f -= Math.sign(f) * 3 * dt;
   S.steer += (sin - S.steer) * Math.min(1, dt * 7);
-  const spd = Math.abs(f); const turn = S.steer * clamp(spd / 2.2, 0, 1) * (1.9 - 0.05 * Math.min(spd, 24)) * (hb ? 1.7 : 1) * Math.sign(f || 1);
+  const spd = Math.abs(f); const turn = S.steer * clamp(spd / 2.2, 0, 1) * (V.t0 - V.t1 * Math.min(spd, 24)) * (hb ? 1.7 : 1) * Math.sign(f || 1);
   S.yaw -= turn * dt;
   // converting velocity to new heading: lateral slip grows when turning fast (oversteer)
   const nfx = -Math.sin(S.yaw), nfz = -Math.cos(S.yaw), nrx = Math.cos(S.yaw), nrz = -Math.sin(S.yaw);
@@ -429,7 +443,7 @@ function update(dt) {
     S.dist += Math.hypot(S.x - ox, S.z - oz);
     if (surf !== 1 && Math.hypot(S.vx, S.vz) > 3) dust(S.v);
     if ((Math.abs(S.slip) > 3.2 || hb && Math.abs(S.v) > 6)) { dust(S.v); skid(); if (!S.drifting) { S.drifting = true; toast('드리프트!', 900); } } else S.drifting = false;
-    if (surf !== 1 && Math.abs(S.v) > 5) S.bump = Math.max(S.bump, 0.25 + Math.random() * 0.25);
+    if (surf !== 1 && Math.abs(S.v) > (S.veh === 'atv' ? 5 : 3)) S.bump = Math.max(S.bump, (0.25 + Math.random() * 0.25) * V.bump);
   }
   S.top = Math.max(S.top, Math.abs(S.v));
   S.phase += S.v * dt * 1.1; S.bump = Math.max(0, S.bump - dt * 3);
@@ -437,7 +451,7 @@ function update(dt) {
   // look returns
   if (!drag) { S.lookY *= Math.max(0, 1 - dt * 3); S.lookP *= Math.max(0, 1 - dt * 3); }
   // audio
-  if (AC && windG) { windG.gain.value = clamp(Math.abs(S.v) / 20, 0, 1) * 0.12; engine(Math.abs(S.v), pedal); }
+  if (AC && windG) { windG.gain.value = clamp(Math.abs(S.v) / (S.veh === 'atv' ? 20 : 11), 0, 1) * 0.12; if (S.veh === 'atv') engine(Math.abs(S.v), pedal); else { if (eng) eng.gn.gain.value = 0; ticks += Math.abs(S.v) * dt * 1.6; if (ticks > 1) { ticks = 0; if (pedal) click(); } } }
   // traffic
   moveTraffic(dt);
   // stops
@@ -480,7 +494,7 @@ function moveTraffic(dt) {
 const gp = new THREE.Vector3(), gq = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ');
 function gamePose() {
   const bob = Math.sin(S.phase * 2.2) * 0.012 * clamp(S.v / 3, 0, 1) * (S.stand ? 2.2 : 1); const sway = Math.sin(S.phase * 1.1) * 0.012 * clamp(S.v / 3, 0, 1);
-  const hgt = 1.45 + (S.stand ? 0.1 : 0) + bob - S.bump * 0.05; gp.set(S.x + Math.cos(S.yaw) * sway, hgt, S.z - Math.sin(S.yaw) * sway);
+  const hgt = VEHS[S.veh].hgt + (S.stand ? 0.1 : 0) + bob - S.bump * 0.05; gp.set(S.x + Math.cos(S.yaw) * sway, hgt, S.z - Math.sin(S.yaw) * sway);
   if (S.view === 0 && state !== 'intro') { const a = S.yaw + S.lookY; gp.set(S.x + Math.sin(a) * 5.2, 2.7 + bob, S.z + Math.cos(a) * 5.2); eu.set(-0.2 + S.lookP, a, 0); gq.setFromEuler(eu); return; }
   eu.set(S.lookP - S.bump * 0.03, S.yaw + S.lookY, -S.steer * clamp(S.v / 8, 0, 1) * 0.07 + sway * 0.3); gq.setFromEuler(eu);
 }
@@ -510,7 +524,7 @@ function frame(now) {
   steerG.rotation.y = -S.steer * 0.32; drawDisp(Math.abs(S.v) * 3.6);
   bikeRoot.position.set(0, S.stand ? -0.03 : 0, 0); bikeRoot.rotation.z = -S.steer * 0.04;
   atv.position.set(S.x, S.bump * 0.05, S.z); atv.rotation.set(0, S.yaw, 0); atv.rotation.z = S.steer * Math.min(1, Math.abs(S.v) / 16) * 0.12; for (const t of wheels) t.parent.rotation.x -= S.v * dt * 2.6; for (const f of frontW) f.rotation.y = S.steer * 0.4 * -1;
-  atv.visible = S.view === 0 || state === 'intro'; dustTick(dt);
+  const isA = S.veh === 'atv'; atv.visible = isA && (S.view === 0 || state === 'intro'); bik.visible = !isA && (S.view === 0 || state === 'intro'); atvCock.visible = isA; bikeCock.visible = !isA; bik.position.set(S.x, S.bump * 0.03, S.z); bik.rotation.set(0, S.yaw, 0); bik.rotation.z = S.steer * Math.min(1, Math.abs(S.v) / 8) * 0.35; for (const wg of bikW) wg.rotation.x -= S.v * dt / 0.34; dustTick(dt);
   bikeCam.quaternion.identity(); bikeCam.position.set(0, 0, 0);
   if (state === 'ride' || state === 'pause' || state === 'map' || state === 'dock') { drawMini(); }
   renderer.clear(); renderer.render(scene, cam); renderer.clearDepth(); renderer.render(bikeScene, bikeCam);
