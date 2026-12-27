@@ -45,6 +45,7 @@ const head = new THREE.SpotLight('#fff6d8', 0, 70, 0.5, 0.5, 1.2); head.position
 
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#b3bf8f' })); ground.receiveShadow = true;
 ground.position.y = -0.02; scene.add(ground);
+ground.material.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 gW;').replace('#include <begin_vertex>', '#include <begin_vertex>\ngW = (modelMatrix * vec4(position, 1.)).xz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 gW;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat nn = sin(gW.x * .011) * sin(gW.y * .013) * .5 + sin(gW.x * .041 + gW.y * .023) * .3 + sin(gW.x * .13 - gW.y * .09) * .2; diffuseColor.rgb *= vec3(.92 + nn * .12, .95 + nn * .1, .9 + nn * .08);'); };
 
 const skyU = { top: { value: new THREE.Color('#5aa0e6') }, hor: { value: new THREE.Color('#cfe3f2') }, sdir: { value: new THREE.Vector3(0.5, 0.8, 0.35).normalize() }, sunC: { value: new THREE.Color('#fff3dc') }, uT: { value: 0 }, cl: { value: 1 } };
 const sky = new THREE.Mesh(new THREE.SphereGeometry(2000, 32, 16), new THREE.ShaderMaterial({ uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
@@ -59,13 +60,15 @@ if(d.y>0.01){vec2 uv=d.xz/(d.y+.12)*1.4+vec2(uT*.01,0.);float m=fbm(uv*1.6);floa
 gl_FragColor=vec4(c,1.);}` }));
 sky.renderOrder = -10; scene.add(sky);
 
-const hillsMat = new THREE.MeshBasicMaterial({ color: '#6f8c78', fog: false, side: THREE.DoubleSide }); let hills;
-{ const seg = 160, rings = 3; const pos = [], idx = []; const hr = (a, k) => Math.sin(a * 3 + k) * .5 + Math.sin(a * 7 + k * 2.3) * .3 + Math.sin(a * 17 + k * .7) * .2;
-  const amp = (typeof MAPID !== 'undefined' && (MAPID === 'hapcheon' || MAPID === 'dam')) ? 520 : MAPID === 'gwanggyo' ? 260 : 120; const R = 1850;
-  for (let r = 0; r <= 1; r++) for (let i = 0; i <= seg; i++) { const a = i / seg * Math.PI * 2; const hh = r ? Math.max(8, (0.55 + hr(a, 1.3)) * amp) : -10; pos.push(Math.cos(a) * R, hh, Math.sin(a) * R); }
-  for (let i = 0; i < seg; i++) { const a = i, b = i + 1, c = i + seg + 1, d = i + seg + 2; idx.push(a, b, c, b, d, c); }
-  const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setIndex(idx); hills = new THREE.Mesh(hg, hillsMat); hills.renderOrder = -9; scene.add(hills); }
+const hillL = []; let hills = new THREE.Group(); scene.add(hills);
+{ const seg = 200; const hr = (a, k) => Math.sin(a * 3 + k) * .45 + Math.sin(a * 7 + k * 2.3) * .3 + Math.sin(a * 17 + k * .7) * .15 + Math.sin(a * 41 + k * 1.9) * .1;
+  const amp = (MAPID === 'hapcheon' || MAPID === 'dam') ? 620 : MAPID === 'gwanggyo' ? 300 : 140;
+  [[1900, 1.0, 0.0, 1.3, 0.62], [1700, 0.8, 0.0, 4.1, 0.45], [1500, 0.55, 0.0, 7.7, 0.3]].forEach(([R, am, z0, k, mixf], li) => {
+    const pos = [], idx = []; for (let r = 0; r <= 1; r++) for (let i = 0; i <= seg; i++) { const a = i / seg * Math.PI * 2; const hh = r ? Math.max(6, (0.5 + hr(a, k)) * amp * am) : -12; pos.push(Math.cos(a) * R, hh, Math.sin(a) * R); }
+    for (let i = 0; i < seg; i++) { const a = i, b = i + 1, c = i + seg + 1, d = i + seg + 2; idx.push(a, b, c, b, d, c); }
+    const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setIndex(idx); const mt = new THREE.MeshBasicMaterial({ color: '#557a63', fog: false, side: THREE.DoubleSide }); const m = new THREE.Mesh(hg, mt); m.renderOrder = -9 + li; hills.add(m); hillL.push({ mt, mixf }); }); }
 const W = buildWorld(D, scene, p => setLoad(0.15 + p * 0.6));
+W.texGrass.repeat.set(4000, 4000); ground.material.map = W.texGrass; ground.material.needsUpdate = true;
 setLoad(0.8, '거리를 지키는 중…');
 await new Promise(r => setTimeout(r, 30));
 
@@ -216,9 +219,10 @@ const SKN = 400; const skGeo = new THREE.PlaneGeometry(0.28, 0.9).rotateX(-Math.
 function skid() { for (const sx of [-0.55, 0.55]) { skD.position.set(S.x + Math.cos(S.yaw) * sx + Math.sin(S.yaw) * -0.85 * -1, 0.06, S.z - Math.sin(S.yaw) * sx + Math.cos(S.yaw) * 0.85); skD.rotation.set(0, Math.atan2(S.vx, S.vz), 0); skD.updateMatrix(); skM.setMatrixAt(skI % SKN, skD.matrix); skI++; } skM.count = Math.min(SKN, skI); skM.instanceMatrix.needsUpdate = true; }
 /* dust */
 const DN = 60; const dGeo = new THREE.BufferGeometry(); const dPos = new Float32Array(DN * 3); dGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3));
-const dPts = new THREE.Points(dGeo, new THREE.PointsMaterial({ color: '#b9a98a', size: 1.6, transparent: true, opacity: 0.45, depthWrite: false })); dPts.frustumCulled = false; scene.add(dPts);
+const dTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+const dPts = new THREE.Points(dGeo, new THREE.PointsMaterial({ color: '#b8a888', size: 2.4, map: dTex, transparent: true, opacity: 0.5, depthWrite: false })); dPts.frustumCulled = false; scene.add(dPts);
 const dLife = new Float32Array(DN); let dI = 0;
-function dust(v) { for (let k = 0; k < 2; k++) { const i = dI++ % DN; dPos[i * 3] = S.x + (Math.random() - 0.5) * 1.2 + Math.sin(S.yaw) * 1.2; dPos[i * 3 + 1] = 0.3; dPos[i * 3 + 2] = S.z + (Math.random() - 0.5) * 1.2 + Math.cos(S.yaw) * 1.2; dLife[i] = 1; } }
+function dust(v) { for (let k = 0; k < 2; k++) { const i = dI++ % DN; dPos[i * 3] = S.x + (Math.random() - 0.5) * 1.2 + Math.sin(S.yaw) * 1.2; dPos[i * 3 + 1] = 0.25; dPos[i * 3 + 2] = S.z + (Math.random() - 0.5) * 1.2 + Math.cos(S.yaw) * 1.2; dLife[i] = 1; } }
 function dustTick(dt) { for (let i = 0; i < DN; i++) { if (dLife[i] > 0) { dLife[i] -= dt * 1.4; dPos[i * 3 + 1] += dt * 1.2; } else dPos[i * 3 + 1] = -50; } dGeo.attributes.position.needsUpdate = true; }
 /* ================= time of day ================= */
 const TOD = [
@@ -237,7 +241,7 @@ function applyTod(dt) {
   sun.color.copy(cur.sun); sun.intensity = cur.si; hemi.intensity = cur.hemi; hemi.color.copy(cur.hor).lerp(new THREE.Color('#ffffff'), 0.4); W.uNight.value = cur.night;
   const sdn = cur.dir.clone().normalize(); const sx = Math.round(S.x / 4) * 4, sz = Math.round(S.z / 4) * 4; sun.position.set(sx + sdn.x * 260, sdn.y * 260 + 20, sz + sdn.z * 260); sun.target.position.set(sx, 0, sz); sun.target.updateMatrixWorld();
   skyU.sdir.value.copy(sdn); skyU.sunC.value.copy(cur.sun); skyU.uT.value = S.time + performance.now() / 1000; skyU.cl.value = 1 - cur.night * .85;
-  hillsMat.color.copy(cur.hor).lerp(new THREE.Color('#587463'), 0.55).multiplyScalar(0.55 + 0.45 * (1 - cur.night)); hills.position.set(S.x, 0, S.z);
+  for (const hl of hillL) hl.mt.color.copy(cur.hor).lerp(new THREE.Color('#3d5e48'), 1 - hl.mixf).multiplyScalar(0.5 + 0.5 * (1 - cur.night)); hills.position.set(S.x, 0, S.z);
   W.waterMat.normalMap.offset.set(performance.now() * 0.00003, performance.now() * 0.00002); W.waterMat.color.copy(cur.top).lerp(new THREE.Color('#2f6f8f'), 0.55);
   sun.castShadow = SHADOW && cur.night < 0.7;
   head.intensity = cur.night > 0.6 ? 90 * cur.night : 0;
