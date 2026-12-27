@@ -12,8 +12,8 @@ const toast = (t, ms = 2200) => { const e = $('toast'); e.textContent = t; e.cla
 /* ================= data + world ================= */
 const setLoad = (p, m) => { $('lbar').style.width = (p * 100) + '%'; if (m) $('lmsg').textContent = m; };
 setLoad(0.05, '지도를 불러오는 중…');
-const QS = new URLSearchParams(location.search); const MAPID = ['misa', 'gwanggyo', 'hapcheon', 'dam'].includes(QS.get('map')) ? QS.get('map') : (localStorage.getItem('atv.map') || 'misa');
-const MAPINFO = { misa: ['미사 ATV', '하남시 미사강변도시 · 한강 · 조정경기장', 'data.json'], gwanggyo: ['광교 ATV', '수원 광교신도시 · 아주대 · 삼성전자 디지털시티', 'data_gwanggyo.json'], hapcheon: ['합천 ATV', '합천군 합천읍 · 율곡면 · 초계면', 'data_hapcheon.json'], dam: ['합천댐 ATV', '합천댐 · 합천호 일대', 'data_dam.json'] };
+const QS = new URLSearchParams(location.search); const MAPID = ['misa', 'gwanggyo', 'hapcheon', 'dam', 'jinju'].includes(QS.get('map')) ? QS.get('map') : (localStorage.getItem('atv.map') || 'misa');
+const MAPINFO = { misa: ['미사 ATV', '하남시 미사강변도시 · 한강 · 조정경기장', 'data.json'], gwanggyo: ['광교 ATV', '수원 광교신도시 · 아주대 · 삼성전자 디지털시티', 'data_gwanggyo.json'], hapcheon: ['합천 ATV', '합천군 합천읍 · 율곡면 · 초계면', 'data_hapcheon.json'], dam: ['합천댐 ATV', '합천댐 · 합천호 일대', 'data_dam.json'], jinju: ['진주 ATV', '진주시 이현동 · 진주성 · 남강 · 시청', 'data_jinju.json'] };
 localStorage.setItem('atv.map', MAPID);
 const D = await (await fetch(MAPINFO[MAPID][2])).json();
 document.title = MAPINFO[MAPID][0] + ' - 사륜 오토바이 라이딩'; document.querySelector('#intro h1').textContent = MAPINFO[MAPID][0]; document.querySelector('#intro p').textContent = MAPINFO[MAPID][1]; document.querySelector('#load b').textContent = MAPINFO[MAPID][0];
@@ -197,13 +197,14 @@ for (let i = 0; i < PEDN; i++) { pedsS.push({ ri: -1, vi: 0, s: 0, dir: 1, sp: 1
 
 /* ================= player + bike model ================= */
 const VEHS = {
-  atv: { n: 'ATV', v: 16, vb: 24, c3: 11, c2: 13.5, a: 8.5, ab: 12, d0: 0.5, d1: 0.006, br: 16, rev: 4, g1: 6.5, g2: 3.6, g3: 2.6, ghb: 0.9, t0: 1.9, t1: 0.05, hgt: 1.45, bump: 1 },
-  bike: { n: '자전거', v: 6.8, vb: 9.6, c3: 4.2, c2: 5.4, a: 2.6, ab: 4.4, d0: 0.25, d1: 0.012, br: 8.5, rev: 1.2, g1: 8, g2: 5.5, g3: 4.2, ghb: 2.2, t0: 1.6, t1: 0.11, hgt: 1.62, bump: 0.35 } };
+  atv: { n: 'ATV', v: 76 / 3.6, vb: 90 / 3.6, c3: 12, c2: 15, a: 8.5, ab: 12, d0: 0.5, d1: 0.006, br: 16, rev: 4, g1: 6.5, g2: 3.6, g3: 2.6, ghb: 0.9, t0: 1.9, t1: 0.05, hgt: 1.45, bump: 1 },
+  bike: { n: '자전거', v: 40 / 3.6, vb: 50 / 3.6, c3: 6.5, c2: 8.5, a: 3.6, ab: 5.5, d0: 0.25, d1: 0.006, br: 8.5, rev: 1.2, g1: 8, g2: 5.5, g3: 4.2, ghb: 2.2, t0: 1.6, t1: 0.11, hgt: 1.62, bump: 0.35 } };
 let VK2 = QS.get('veh') || localStorage.getItem('atv.veh') || 'atv'; if (!VEHS[VK2]) VK2 = 'atv';
 const S = { veh: VK2, vx: 0, vz: 0, slip: 0, drifting: false, boost: 1, surf: 1, view: 1, x: 0, z: 0, yaw: 0, v: 0, steer: 0, stand: false, dist: 0, top: 0, time: 0, bump: 0, lookY: 0, lookP: 0, phase: 0 };
-const st0 = stops.find(s => D.start && s.n.includes(D.start)) || stops.find(s => s.t === 'station') || stops.slice().sort((a, b) => (a.x * a.x + a.z * a.z) - (b.x * b.x + b.z * b.z))[0] || { x: 0, z: 0, t: 'x', n: '', done: true };
+const stLL = D.startLL ? snap(lon2x(D.startLL[1]), lat2z(D.startLL[0]), 40) : null;
+const st0 = stLL && stLL.id >= 0 ? { x: stLL.x, z: stLL.z, t: 'x', n: D.startLL[2], done: true } : stops.find(s => D.start && s.n.includes(D.start)) || stops.find(s => s.t === 'station') || stops.slice().sort((a, b) => (a.x * a.x + a.z * a.z) - (b.x * b.x + b.z * b.z))[0] || { x: 0, z: 0, t: 'x', n: '', done: true };
 { const sp = snap(st0.x, st0.z, 4); const sg = segs[sp.id]; const fx = sg[2] - sg[0], fz = sg[3] - sg[1]; S.x = sp.x; S.z = sp.z; S.yaw = Math.atan2(-fx, -fz); }
-stops.forEach(s => { if (s === st0) { s.done = true; } }); refreshBeams();
+stops.forEach(s => { if (s === st0 || Math.hypot(s.x - st0.x, s.z - st0.z) < 30) { s.done = true; } }); refreshBeams();
 S.startX = S.x; S.startZ = S.z;
 
 const mk = (g, m, parent, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); parent.add(o); return o; };
@@ -396,7 +397,7 @@ function updateStreet() {
   for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const a = sgrid.get(cellKey(cx + i, cz + j)); if (!a) continue; for (const id of a) { const nm = roadName(id); if (!nm) continue; const d = distSeg(S.x, S.z, segs[id])[0] - rd[segs[id][5]].w / 2; if (!b1 || d < b1.d) { if (b1 && b1.nm !== nm && (!b2 || b1.d < b2.d)) b2 = b1; b1 = { d, nm }; } else if (nm !== b1.nm && (!b2 || d < b2.d) && d < 45) b2 = { d, nm }; } }
   if (b1 && b1.d < 30) { $('stn').textContent = b1.nm; $('stc').textContent = (b2 ? '교차로 ' + b2.nm + ' · ' : '') + district(); } else { $('stn').textContent = '길 위'; $('stc').textContent = district(); }
 }
-const DEFD = { misa: '하남시 미사강변도시', gwanggyo: '수원시 광교신도시', hapcheon: '경남 합천군', dam: '경남 합천군 합천댐' };
+const DEFD = { jinju: '진주시', misa: '하남시 미사강변도시', gwanggyo: '수원시 광교신도시', hapcheon: '경남 합천군', dam: '경남 합천군 합천댐' };
 function district() { if (MAPID === 'misa') { if (S.x < -1350) return '서울 강동구 강일동·상일동 일대'; if (S.z > 1000 && S.x > 300) return '하남시 풍산·덕풍 일대'; return DEFD.misa; }
   let b = null, bd = 1e12; for (const l of (D.labels || [])) { const d = (l.x - S.x) ** 2 + (l.z - S.z) ** 2; if (d < bd) { bd = d; b = l; } } return b && bd < 2200 * 2200 ? b.n + ' 일대' : DEFD[MAPID]; }
 
@@ -415,8 +416,8 @@ function update(dt) {
   const pedal = K.KeyW || K.ArrowUp || T.p, brake = K.KeyS || K.ArrowDown || T.b; const sin = clamp(((K.KeyD || K.ArrowRight || T.r) ? 1 : 0) - ((K.KeyA || K.ArrowLeft || T.l) ? 1 : 0) + T.tilt, -1, 1);
   const wantBoost = (K.ShiftLeft || K.ShiftRight || S.standLatch) && pedal && S.boost > 0.02; S.stand = !!wantBoost;
   S.boost = clamp(S.boost + (wantBoost ? -0.4 : 0.15) * dt, 0, 1); $('bb').style.width = (S.boost * 100) + '%';
-  const V = VEHS[S.veh]; const vmax = wantBoost ? V.vb : V.v; const surf = S.surf = terr(S.x, S.z) || 3;
-  const cap = surf === 3 ? V.c3 * (wantBoost ? 1.2 : 1) : surf === 2 ? V.c2 * (wantBoost ? 1.2 : 1) : vmax;
+  const V = VEHS[S.veh]; const vtop = wantBoost ? V.vb : V.v; const vmax = vtop * 1.2; const surf = S.surf = terr(S.x, S.z) || 3;
+  const cap = surf === 3 ? V.c3 * (wantBoost ? 1.2 : 1) : surf === 2 ? V.c2 * (wantBoost ? 1.2 : 1) : vtop;
   const fx = -Math.sin(S.yaw), fz = -Math.cos(S.yaw), rx = Math.cos(S.yaw), rz = -Math.sin(S.yaw);
   let f = S.vx * fx + S.vz * fz, lat = S.vx * rx + S.vz * rz;
   if (pedal) f += (wantBoost ? V.ab : V.a) * (1 - clamp(f / vmax, 0, 1)) * dt;
@@ -528,12 +529,26 @@ function frame(now) {
   bikeCam.quaternion.identity(); bikeCam.position.set(0, 0, 0);
   if (state === 'ride' || state === 'pause' || state === 'map' || state === 'dock') { drawMini(); }
   renderer.clear(); renderer.render(scene, cam); renderer.clearDepth(); renderer.render(bikeScene, bikeCam);
+  if (photoReq) { photoReq = false; canvas.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'atv-' + MAPID + '-' + Date.now() + '.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }); }
 }
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.fov = w / h < 0.9 ? 78 : 68; cam.updateProjectionMatrix(); bikeCam.aspect = cam.aspect; bikeCam.fov = cam.fov; bikeCam.updateProjectionMatrix();
   const mm = mmc.clientWidth || 132; mmc.width = mmc.height = Math.round(mm * Math.min(devicePixelRatio || 1, 2)); if (state === 'map') drawBig();
 }
 addEventListener('resize', resize); resize();
+/* ================= pause menu ================= */
+const mis = [...document.querySelectorAll('#pm .mi')]; let miI = 0; const pns = [...document.querySelectorAll('#pp .pn')];
+const selMi = i => { miI = (i + mis.length) % mis.length; mis.forEach((m, k) => m.classList.toggle('sel', k === miI)); mis[miI].focus({ preventScroll: true }); };
+const showPn = id => { pns.forEach(p => p.classList.toggle('on', p.id === id)); };
+function refreshFinds() { const done = stops.filter(s => s.done); $('pfc').textContent = done.length + ' / ' + stops.length; $('finds').innerHTML = done.length ? '' : '<div><span>아직 들른 곳이 없어요</span></div>'; for (const s of done) { const d = document.createElement('div'); const a = document.createElement('span'); a.textContent = s.title; const b = document.createElement('small'); b.textContent = s.n + ' · ' + (TYPE_KR[s.t] || ''); d.append(a, b); $('finds').appendChild(d); } }
+mis.forEach((m, i) => { m.addEventListener('mouseenter', () => selMi(i)); if (m.dataset.p) m.addEventListener('click', () => { selMi(i); showPn(m.dataset.p); if (m.dataset.p === 'pf') refreshFinds(); }); });
+$('pmap').addEventListener('click', () => setState('map'));
+let photoReq = false; $('pphoto').addEventListener('click', () => { setState('ride'); toast('사진 촬영!', 900); setTimeout(() => { photoReq = true; }, 120); });
+$('btod').addEventListener('click', () => { cycleTod(); $('btod').textContent = '시간대: ' + TOD[todI].n; });
+$('bsnd2').addEventListener('click', () => { muted = !muted; if (AC) muted ? AC.suspend() : AC.resume(); $('bsnd2').textContent = '소리: ' + (muted ? '끔' : '켬'); audioInit(); });
+$('bshd').addEventListener('click', () => { SHADOW = !SHADOW; $('bshd').textContent = '그림자: ' + (SHADOW ? '켬' : '끔'); });
+addEventListener('keydown', e => { if (state !== 'pause') return; if (e.code === 'ArrowDown') { selMi(miI + 1); e.preventDefault(); } else if (e.code === 'ArrowUp') { selMi(miI - 1); e.preventDefault(); } else if (e.code === 'Enter') { mis[miI].click(); e.preventDefault(); } });
+const _ss = setState; setState = function (s) { _ss(s); if (s === 'pause') { showPn(''); selMi(0); refreshFinds(); } }; 
 setLoad(1, '출발 준비 완료'); window.__misa = { blocked, S, stops, docks, segs, terr, setState, W, renderer, D };
 await new Promise(r => setTimeout(r, 200));
 refreshBeams(); startIntro(); requestAnimationFrame(frame);
