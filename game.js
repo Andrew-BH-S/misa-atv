@@ -1,10 +1,10 @@
 import * as THREE from './three.module.min.js';
-import { buildWorld, pip, makePedGeo, roadGrid, TS } from './world.js?v=20261228b';
-import { loadModels, makeEnv, Fleet, Walkers, Player } from './actors.js?v=20261228b';
-import { Labels } from './labels.js?v=20261228b';
-import { runStart } from './start.js?v=20261228b';
-import { loadTerrain } from './elev.js?v=20261228b';
-import { Ground } from './ground.js?v=20261228b';
+import { buildWorld, pip, makePedGeo, roadGrid, TS } from './world.js?v=20261228c';
+import { loadModels, makeEnv, Fleet, Walkers, Player } from './actors.js?v=20261228c';
+import { Labels } from './labels.js?v=20261228c';
+import { runStart } from './start.js?v=20261228c';
+import { loadTerrain } from './elev.js?v=20261228c';
+import { Ground } from './ground.js?v=20261228c';
 import { RideSound } from './sound.js?v=20261227c';
 
 const $ = id => document.getElementById(id);
@@ -18,13 +18,16 @@ const toast = (t, ms = 2200) => { const e = $('toast'); e.textContent = t; e.cla
 /* ================= data + world ================= */
 const setLoad = (p, m) => { $('lbar').style.width = (p * 100) + '%'; if (m) $('lmsg').textContent = m; };
 setLoad(0.05, '지도를 불러오는 중…');
-const QS = new URLSearchParams(location.search); const TITLE = "Andrew's place tour"; const COURSEALL = fetch('courses.json?v=20261228b').then(r => r.json()).catch(() => ({}));
+const APP = window.PlaceApp || null; const QS = new URLSearchParams(location.search);
+/* back key of the Android app: 'ok' = handled here, 'root' = nothing left to close */
+window.placeBack = () => { const p = document.querySelector('#start [aria-modal=true]'); if (p && p.getClientRects().length) { p.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 'ok'; } return 'root'; };
+ const TITLE = "Andrew's place tour"; const COURSEALL = fetch('courses.json?v=20261228c').then(r => r.json()).catch(() => ({}));
 /* start screen: pick a region, a course and a vehicle before anything is loaded */
 const MAPID = await (async () => {
   let m = (q => q === 'dam' ? 'hapcheon' : ['misa', 'gwanggyo', 'hapcheon', 'jinju'].includes(q) ? q : 'misa')(QS.get('map'));
   if (QS.get('go') === '1') { history.replaceState(null, '', location.pathname); return m; }
   const all = await Promise.race([COURSEALL, new Promise(r => setTimeout(() => r({}), 4000))]);
-  const p = await runStart({ courses: all, map: 'misa', veh: 'atv', course: '0', ver: '20261228b', best: (mp, i, v) => +localStorage.getItem('atv.best2.' + mp + '.' + i + '.' + v) || 0 });
+  const p = await runStart({ courses: all, map: 'misa', veh: 'atv', course: '0', ver: '20261228c', best: (mp, i, v) => +localStorage.getItem('atv.best2.' + mp + '.' + i + '.' + v) || 0 });
   localStorage.setItem('atv.veh', p.veh); QS.set('map', p.map); QS.set('veh', p.veh); QS.set('course', p.course); history.replaceState(null, '', location.pathname); return p.map;
 })();
 const MAPINFO = { misa: ['하남 미사', '하남시 미사강변도시 · 한강 · 조정경기장', 'data.json'], gwanggyo: ['수원 광교', '수원 광교신도시 · 아주대 · 삼성전자 디지털시티', 'data_gwanggyo.json'], hapcheon: ['합천', '율곡농협 출발 · 합천읍 · 초계 · 합천댐', 'data_hapcheon.json'], jinju: ['진주', '진주시 이현동 · 진주성 · 남강 · 시청', 'data_jinju.json'] };
@@ -38,7 +41,7 @@ if (RURAL) { let sd2 = 77; const r2 = () => { sd2 = (sd2 * 1664525 + 1013904223)
       for (let s = 0; s < l; s += 6) { acc += 6; if (acc < nx2) continue; nx2 = acc + 16 + r2() * 28; const px = x0 + ux * s, pz = z0 + uz * s; let ok = false; for (const q of labs) if ((q.x - px) ** 2 + (q.z - pz) ** 2 < 420 * 420) { ok = true; break; } if (!ok || r2() < 0.35) continue;
         const sd = r2() < 0.5 ? 1 : -1, off = r.w / 2 + 6 + r2() * 5, cx = px - uz * off * sd, cz = pz + ux * off * sd; const bw = 6 + r2() * 3, bl = 8.5 + r2() * 5, h = r2() < 0.22 ? 6 : 3; const a = Math.atan2(ux, uz), ca = Math.cos(a), sa = Math.sin(a);
         const c4 = [[-bw / 2, -bl / 2], [bw / 2, -bl / 2], [bw / 2, bl / 2], [-bw / 2, bl / 2]].map(([u, v]) => [cx + u * ca + v * sa, cz - u * sa + v * ca]); if (c4.concat([[cx, cz]]).some(([u, v]) => roadGap(u, v) < 1.2) || inLake(cx, cz)) continue; D.blds.push({ h, c: (r2() * 6) | 0, t: 0, r: 1 + ((r2() * 6) | 0), p: c4.flat() }); } } } }
-const E = await loadTerrain('elev_' + MAPID + '.bin?v=20261228b', D);
+const E = await loadTerrain('elev_' + MAPID + '.bin?v=20261228c', D);
 D.rural = RURAL; D.courses = COURSES; D.lite = matchMedia('(pointer:coarse)').matches;
 setLoad(0.15, '거리를 짓는 중…');
 await new Promise(r => setTimeout(r, 30));
@@ -78,7 +81,7 @@ setLoad(0.8, '거리를 지키는 중…');
 await new Promise(r => setTimeout(r, 30));
 
 /* ================= satellite ground (V-World WMTS, runtime only, never stored) ================= */
-const VKEY = '2DD9C1E1-C799-4DF0-9B53-A19FE43C1511'; let SAT = localStorage.getItem('atv.sat') !== '0';
+const VKEY = '2DD9C1E1-C799-4DF0-9B53-A19FE43C1511'; let SAT = localStorage.getItem('atv.sat') !== '0' && navigator.onLine !== false;
 const LAT0 = D.o[0], LON0 = D.o[1]; const KX = 111320 * Math.cos(LAT0 * Math.PI / 180), KZ = 110574;
 const maxAn = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 const lon2x = lo => (lo - LON0) * KX, lat2z = la => -(la - LAT0) * KZ;
@@ -296,8 +299,10 @@ btilt.onclick = async () => { if (!tiltOn) { try { if (window.DeviceOrientationE
 addEventListener('deviceorientation', e => { if (!tiltOn || e.gamma == null) return; const a = (screen.orientation && screen.orientation.angle) || 0; let t = a === 90 ? -e.beta : a === 270 || a === -90 ? e.beta : e.gamma; if (Math.abs(t) < 3) t = 0; T.tilt = clamp(t / 24, -1, 1); });
 $('bfs').onclick = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen(); if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => { }); } } catch (e) { toast('전체화면을 지원하지 않아요'); } };
 let wl = null; const keepAwake = async () => { try { if (navigator.wakeLock && !wl) { wl = await navigator.wakeLock.request('screen'); wl.addEventListener('release', () => wl = null); } } catch (e) { } };
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); else if (state === 'ride') setState('pause'); });
+if (APP) $('bfs').style.display = 'none'; $('bhome').onclick = () => { location.href = location.pathname; };
+window.placeBack = () => { if (state === 'intro') { skipIntro(); return 'ok'; } if ($('cred').classList.contains('on')) { $('cred').classList.remove('on'); return 'ok'; } if (state === 'dock') { $('dkgo').click(); return 'ok'; } if (state === 'map') { setState('ride'); return 'ok'; } if (state === 'ride') { setState('pause'); return 'ok'; } if (state === 'pause' && document.querySelector('#pp .pn.on')) { showPn(''); return 'ok'; } return 'root'; };
+if (!APP && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
 function cycleTod() { todI = (todI + 1) % TOD.length; toast('시간대: ' + TOD[todI].n); }
 function setState(s) {
   state = s; $('pause').classList.toggle('on', s === 'pause'); $('map').classList.toggle('on', s === 'map'); $('hud').classList.toggle('on', s !== 'intro' && s !== 'load');
@@ -580,7 +585,7 @@ function frame(now) {
   bikeCam.rotation.order = 'YXZ'; bikeCam.rotation.set(S.lookP, S.lookY, 0); bikeCam.position.set(0, S.bump * -0.01, 0);
   if (state === 'ride' || state === 'pause' || state === 'map' || state === 'dock') { drawMini(dt); }
   renderer.clear(); renderer.render(scene, cam); if (fp && player) { renderer.clearDepth(); renderer.render(bikeScene, bikeCam); }
-  if (photoReq) { photoReq = false; const pc = document.createElement('canvas'); pc.width = canvas.width; pc.height = canvas.height; const px = pc.getContext('2d'); px.drawImage(canvas, 0, 0); LB.stamp(px, canvas.width / innerWidth); px.textAlign = 'right'; px.font = '500 ' + 11 * canvas.width / innerWidth + 'px system-ui'; px.fillStyle = '#fff'; px.fillText(credit.textContent, pc.width - 10, pc.height - 10); pc.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'atv-' + MAPID + '-' + Date.now() + '.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }); }
+  if (photoReq) { photoReq = false; const pc = document.createElement('canvas'); pc.width = canvas.width; pc.height = canvas.height; const px = pc.getContext('2d'); px.drawImage(canvas, 0, 0); LB.stamp(px, canvas.width / innerWidth); px.textAlign = 'right'; px.font = '500 ' + 11 * canvas.width / innerWidth + 'px system-ui'; px.fillStyle = '#fff'; px.fillText(credit.textContent, pc.width - 10, pc.height - 10); if (APP && APP.savePhoto) { APP.savePhoto(pc.toDataURL('image/jpeg', 0.93).split(',')[1]); } else pc.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'atv-' + MAPID + '-' + Date.now() + '.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }); }
 }
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.fov = w / h < 0.9 ? 78 : 68; cam.updateProjectionMatrix(); bikeCam.aspect = cam.aspect; bikeCam.fov = cam.fov; bikeCam.updateProjectionMatrix();

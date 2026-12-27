@@ -52,7 +52,7 @@ export async function runStart(o) {
 
   /* rail + tools */
   const rail = el('nav', 'rail'); rail.setAttribute('aria-label', '메뉴'); const tools = el('div', 'tools'); const tool = (k, n, f) => [rail, tools].forEach(h => { if (h === tools && k === 'home') return; const b = el('button', 'ib', IC[k] + `<span>${n}</span>`); b.setAttribute('aria-label', n); b.dataset.t = k; b.onclick = () => f(b); h.append(b); });
-  tool('home', '시작', () => close()); tool('keys', '조작', b => open('keys', b)); tool('info', '출처', b => open('info', b)); if (document.documentElement.requestFullscreen) tool('full', '전체화면', async () => { try { document.fullscreenElement ? await document.exitFullscreen() : await document.documentElement.requestFullscreen(); } catch (e) { } });
+  tool('home', '시작', () => close()); tool('keys', '조작', b => open('keys', b)); tool('info', '출처', b => open('info', b)); if (document.documentElement.requestFullscreen && !window.PlaceApp) tool('full', '전체화면', async () => { try { document.fullscreenElement ? await document.exitFullscreen() : await document.documentElement.requestFullscreen(); } catch (e) { } });
   const rgo = el('button', 'rgo', IC.play); rgo.setAttribute('aria-label', '출발'); rail.append(rgo);
 
   /* region tabs */
