@@ -12,14 +12,20 @@ const toast = (t, ms = 2200) => { const e = $('toast'); e.textContent = t; e.cla
 /* ================= data + world ================= */
 const setLoad = (p, m) => { $('lbar').style.width = (p * 100) + '%'; if (m) $('lmsg').textContent = m; };
 setLoad(0.05, '지도를 불러오는 중…');
-const D = await (await fetch('data.json')).json();
+const QS = new URLSearchParams(location.search); const MAPID = ['misa', 'gwanggyo', 'hapcheon', 'dam'].includes(QS.get('map')) ? QS.get('map') : (localStorage.getItem('atv.map') || 'misa');
+const MAPINFO = { misa: ['미사 ATV', '하남시 미사강변도시 · 한강 · 조정경기장', 'data.json'], gwanggyo: ['광교 ATV', '수원 광교신도시 · 아주대 · 삼성전자 디지털시티', 'data_gwanggyo.json'], hapcheon: ['합천 ATV', '합천군 합천읍 · 율곡면 · 초계면', 'data_hapcheon.json'], dam: ['합천댐 ATV', '합천댐 · 합천호 일대', 'data_dam.json'] };
+localStorage.setItem('atv.map', MAPID);
+const D = await (await fetch(MAPINFO[MAPID][2])).json();
+document.title = MAPINFO[MAPID][0] + ' - 사륜 오토바이 라이딩'; document.querySelector('#intro h1').textContent = MAPINFO[MAPID][0]; document.querySelector('#intro p').textContent = MAPINFO[MAPID][1]; document.querySelector('#load b').textContent = MAPINFO[MAPID][0];
+const RURAL = MAPID === 'hapcheon' || MAPID === 'dam';
 setLoad(0.15, '거리를 짓는 중…');
 await new Promise(r => setTimeout(r, 30));
 
 const canvas = $('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.autoClear = false;
-let PR = Math.min(devicePixelRatio || 1, 1.5);
+renderer.autoClear = false; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; renderer.outputColorSpace = THREE.SRGBColorSpace;
+const COARSE = matchMedia('(pointer:coarse)').matches; let SHADOW = true; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+let PR = Math.min(devicePixelRatio || 1, COARSE ? 1.25 : 1.5);
 renderer.setPixelRatio(PR);
 const scene = new THREE.Scene();
 const cam = new THREE.PerspectiveCamera(68, 1, 0.5, 2400); cam.rotation.order = 'YXZ';
@@ -28,18 +34,32 @@ scene.fog = new THREE.Fog('#cfe3f2', 140, 950);
 
 const hemi = new THREE.HemisphereLight('#dfeaff', '#8a8f78', 0.9); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff3dc', 2.2); scene.add(sun, sun.target);
+sun.castShadow = true; sun.shadow.mapSize.set(COARSE ? 1024 : 2048, COARSE ? 1024 : 2048); { const sc = sun.shadow.camera; const R = COARSE ? 70 : 95; sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = 10; sc.far = 520; } sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
 const bHemi = new THREE.HemisphereLight('#ffffff', '#778', 1.2); const bSun = new THREE.DirectionalLight('#fff', 1.6); bSun.position.set(0.4, 1, 0.5); bikeScene.add(bHemi, bSun);
 const head = new THREE.SpotLight('#fff6d8', 0, 70, 0.5, 0.5, 1.2); head.position.set(0, 0, 0); cam.add(head); head.target.position.set(0, -0.3, -10); cam.add(head.target); scene.add(cam);
 
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#c3cba3' }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#b3bf8f' })); ground.receiveShadow = true;
 ground.position.y = -0.02; scene.add(ground);
 
-const skyU = { top: { value: new THREE.Color('#5aa0e6') }, hor: { value: new THREE.Color('#cfe3f2') } };
-const sky = new THREE.Mesh(new THREE.SphereGeometry(2000, 24, 12), new THREE.ShaderMaterial({ uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
+const skyU = { top: { value: new THREE.Color('#5aa0e6') }, hor: { value: new THREE.Color('#cfe3f2') }, sdir: { value: new THREE.Vector3(0.5, 0.8, 0.35).normalize() }, sunC: { value: new THREE.Color('#fff3dc') }, uT: { value: 0 }, cl: { value: 1 } };
+const sky = new THREE.Mesh(new THREE.SphereGeometry(2000, 32, 16), new THREE.ShaderMaterial({ uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
   vertexShader: 'varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: 'uniform vec3 top;uniform vec3 hor;varying vec3 vP;void main(){float h=clamp(normalize(vP).y,0.,1.);gl_FragColor=vec4(mix(hor,top,pow(h,.55)),1.);}' }));
+  fragmentShader: `uniform vec3 top;uniform vec3 hor;uniform vec3 sdir;uniform vec3 sunC;uniform float uT;uniform float cl;varying vec3 vP;
+float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n2(p);p*=2.03;a*=.5;}return s;}
+void main(){vec3 d=normalize(vP);float h=clamp(d.y,0.,1.);vec3 c=mix(hor,top,pow(h,.5));
+float sd=max(dot(d,normalize(sdir)),0.);c+=sunC*(pow(sd,900.)*3.+pow(sd,24.)*.22+pow(sd,6.)*.08);
+if(d.y>0.01){vec2 uv=d.xz/(d.y+.12)*1.4+vec2(uT*.01,0.);float m=fbm(uv*1.6);float cov=smoothstep(.5,.82,m)*cl*smoothstep(.0,.2,d.y);vec3 cc=mix(vec3(1.),vec3(.62,.66,.74),smoothstep(.55,.95,m))*(.6+.5*max(dot(normalize(sdir),vec3(0,1,0)),0.))+sunC*pow(sd,8.)*.3;c=mix(c,cc,cov*.88);}
+gl_FragColor=vec4(c,1.);}` }));
 sky.renderOrder = -10; scene.add(sky);
 
+const hillsMat = new THREE.MeshBasicMaterial({ color: '#6f8c78', fog: false, side: THREE.DoubleSide }); let hills;
+{ const seg = 160, rings = 3; const pos = [], idx = []; const hr = (a, k) => Math.sin(a * 3 + k) * .5 + Math.sin(a * 7 + k * 2.3) * .3 + Math.sin(a * 17 + k * .7) * .2;
+  const amp = (typeof MAPID !== 'undefined' && (MAPID === 'hapcheon' || MAPID === 'dam')) ? 520 : MAPID === 'gwanggyo' ? 260 : 120; const R = 1850;
+  for (let r = 0; r <= 1; r++) for (let i = 0; i <= seg; i++) { const a = i / seg * Math.PI * 2; const hh = r ? Math.max(8, (0.55 + hr(a, 1.3)) * amp) : -10; pos.push(Math.cos(a) * R, hh, Math.sin(a) * R); }
+  for (let i = 0; i < seg; i++) { const a = i, b = i + 1, c = i + seg + 1, d = i + seg + 2; idx.push(a, b, c, b, d, c); }
+  const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setIndex(idx); hills = new THREE.Mesh(hg, hillsMat); hills.renderOrder = -9; scene.add(hills); }
 const W = buildWorld(D, scene, p => setLoad(0.15 + p * 0.6));
 setLoad(0.8, '거리를 지키는 중…');
 await new Promise(r => setTimeout(r, 30));
@@ -76,16 +96,16 @@ for (const bd of D.blds) { const p = bd.p; let a = 1e9, b2 = 1e9, c = -1e9, d = 
   for (let cx = Math.floor(a / CELL); cx <= Math.floor(c / CELL); cx++) for (let cz = Math.floor(b2 / CELL); cz <= Math.floor(d / CELL); cz++) { const k = cellKey(cx, cz); let arr = bgrid.get(k); if (!arr) bgrid.set(k, arr = []); arr.push(id); } }
 function inBld(x, z) { const a = bgrid.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))); if (!a) return false; for (const id of a) { const g2 = blds[id]; if (x >= g2.a - 1 && x <= g2.c + 1 && z >= g2.b - 1 && z <= g2.d + 1 && pip(g2.p, x, z)) return true; } return false; }
 const lakes = []; const rivers = [];
-for (const w of D.wtr) { if (w.a) { const p = w.p; let a = 1e9, b2 = 1e9, c = -1e9, d = -1e9; for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); c = Math.max(c, p[i]); b2 = Math.min(b2, p[i + 1]); d = Math.max(d, p[i + 1]); } lakes.push({ p, a, b: b2, c, d }); } else if (w.w >= 60) rivers.push(w); }
+for (const w of D.wtr) { if (w.a) { const p = w.p; let a = 1e9, b2 = 1e9, c = -1e9, d = -1e9; for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); c = Math.max(c, p[i]); b2 = Math.min(b2, p[i + 1]); d = Math.max(d, p[i + 1]); } lakes.push({ p, a, b: b2, c, d }); } else if (w.w >= 60 || w.hw) rivers.push(w); }
 function inWater(x, z) { for (const l of lakes) if (x >= l.a && x <= l.c && z >= l.b && z <= l.d && pip(l.p, x, z)) return true;
-  for (const r of rivers) { const p = r.p; for (let i = 0; i < p.length / 2 - 1; i++) { const s = [p[i * 2], p[i * 2 + 1], p[i * 2 + 2], p[i * 2 + 3]]; if (Math.abs(x - s[0]) > 600 && Math.abs(x - s[2]) > 600) continue; if (distSeg(x, z, s)[0] < 250) return true; } } return false; }
+  for (const r of rivers) { const p = r.p; for (let i = 0; i < p.length / 2 - 1; i++) { const s = [p[i * 2], p[i * 2 + 1], p[i * 2 + 2], p[i * 2 + 3]]; if (Math.abs(x - s[0]) > 600 && Math.abs(x - s[2]) > 600) continue; if (distSeg(x, z, s)[0] < (r.hw || 250)) return true; } } return false; }
 function treeHit(x, z) { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const a = W.treeHash.get((Math.floor(x / 6) + i) + ',' + (Math.floor(z / 6) + j)); if (a) for (const t of a) if ((t[0] - x) ** 2 + (t[1] - z) ** 2 < 1.4) return true; } return false; }
 function blocked(x, z) { return inBld(x, z) || inWater(x, z) || treeHit(x, z); }
 function terr(x, z) { if (blocked(x, z)) return 0; const n = nearest(x, z); if (n && n.d <= 0) return 1; return inGrass(x, z) ? 2 : 3; }
 function snap(x, z, rad = 6) { const n = nearest(x, z, rad); return n ? { x: n.qx, z: n.qz, id: n.id, dist: n.dist } : { x, z, id: -1, dist: 0 }; }
 
 /* ================= POIs, stops, docks ================= */
-const TYPE_KR = { station: '역', park: '공원', water: '물가', library: '도서관', townhall: '주민센터', school: '학교', cafe: '카페' };
+const TYPE_KR = { place: '마을', station: '역', park: '공원', water: '물가', library: '도서관', townhall: '주민센터', school: '학교', cafe: '카페' };
 const VIG = {
   station: [['퇴근길의 법칙', '에스컬레이터는 서 있는 사람과 걷는 사람 사이의 평화 조약으로 운영됩니다.'], ['우산 보관소', '비가 오면 이 앞에는 우산이 꽃처럼 핍니다. 맑은 날엔 자전거가 핍니다.'], ['다음 열차 3분', '3분이라는 숫자는 승강장에서만 유독 길게 흐릅니다.'], ['출구 번호', '3번 출구라고 해 놓고 4번 출구 앞에서 기다리는 약속이 오늘도 하나 있습니다.']],
   park: [['벤치의 주인', '벤치마다 비둘기가 한 마리씩 자리를 맡아 두었습니다. 양보는 하지 않습니다.'], ['산책로 교통법규', '강아지 두 마리가 목줄로 서로를 묶어 놓았습니다. 사람들은 아직 해결하지 못했습니다.'], ['운동 시작 5분 전', '운동복은 입었고, 스트레칭은 영원히 하는 중입니다.'], ['한적한 오후', '여기선 시간이 반 박자 느리게 갑니다. 속도계는 그대로입니다.'], ['도시락 시즌', '돗자리 위의 김밥은 반드시 꼬다리부터 사라집니다.'], ['아이스크림 한 개', '한 개만 사려고 했는데 두 개를 들고 나오는 건 이 동네의 자연법칙입니다.'], ['공 하나', '놀이터 구석에서 주인 없는 공이 3일째 주인을 기다리고 있습니다.']],
@@ -93,6 +113,7 @@ const VIG = {
   library: [['조용히 해 주세요', '엔진 소리도 조용히 부탁드립니다. 경적은 안 됩니다.'], ['연체 중', '이 책은 사실 지난 겨울에 돌려줬어야 했습니다.'], ['자리 맡기', '가방만 앉아 있는 열람석이 세 개 있습니다.']],
   townhall: [['서류 한 장', '도장은 세 번 찍고, 한 번은 옆에서 다시 찍습니다.'], ['번호표 대기', '내 번호는 7번인데 호출 번호는 3번에서 한참 쉬고 있습니다.'], ['민원 접수', '자전거 도로에 더 많은 햇살을 달라는 민원이 접수되었다고 합니다. 반려.']],
   school: [['하교 시간', '가방보다 큰 인형이 걸어갑니다. 인형이 가방을 메고 있습니다.'], ['체육 시간', '운동장 한가운데에 신발 한 짝이 놓여 있습니다. 주인은 이미 다른 신발로 이겼습니다.']],
+  place: [['마을 어귀', '이 동네 어르신들은 엔진 소리만 듣고도 누구네 오토바이인지 알아맞히십니다.'], ['동네 회관', '마을회관 앞 평상에는 항상 수박이 놓여 있습니다. 주인은 알 수 없습니다.'], ['버스 정류장', '하루에 몇 번 안 오는 버스를 기다리는 시간도 풍경의 일부입니다.'], ['이장님 방송', '오늘도 스피커에서 이장님 방송이 흘러나옵니다. 내용은 매번 같은 수박 이야기.'], ['논두렁 길', '개구리 합창단이 연습 중입니다. 박자는 엔진이 맞춰 줍니다.'], ['정자나무', '백 년 넘은 정자나무 아래에는 그늘만큼 이야기가 많습니다.']],
   cafe: [['아아 한 잔', '얼음이 녹기 전에 일을 끝내려는 사람들이 모여 있습니다. 대부분 실패합니다.'], ['콘센트 명당', '여기 앉은 사람은 노트북보다 콘센트를 먼저 챙깁니다.'], ['시즌 한정', '신메뉴는 항상 시즌 한정입니다. 시즌이 언제 끝나는지는 아무도 모릅니다.']],
 };
 const stops = []; const docks = [];
@@ -101,9 +122,11 @@ for (const p of D.pois) {
   if (p.t === 'dock') { if (sp.id >= 0) docks.push({ n: p.n, x: sp.x, z: sp.z }); }
   else if (VIG[p.t] && sp.id >= 0 && sp.dist < 200) stops.push({ t: p.t, n: p.n, x: sp.x, z: sp.z, done: false });
 }
+for (const l of (D.labels || [])) { const sp = snap(l.x, l.z, 8); if (sp.id >= 0 && sp.dist < 300) stops.push({ t: 'place', n: l.n, x: sp.x, z: sp.z, done: false }); }
 // de-duplicate stops that are close to each other
-const keep = []; for (const s of stops) if (!keep.some(k => Math.hypot(k.x - s.x, k.z - s.z) < 60)) keep.push(s);
+const keep = []; for (const s of stops) if (s.t === 'place' || true) if (!keep.some(k => Math.hypot(k.x - s.x, k.z - s.z) < 60)) keep.push(s);
 stops.length = 0; stops.push(...keep);
+if (docks.length < 3) { const cand = stops.filter(s => s.t === 'place' || s.t === 'station' || s.t === 'townhall'); for (let i = 0; i < cand.length && docks.length < 6; i += Math.max(1, Math.floor(cand.length / 5))) docks.push({ n: cand[i].n + ' 정비소', x: cand[i].x + 8, z: cand[i].z + 8 }); }
 stops.forEach((s, i) => { const v = VIG[s.t]; const e = v[(Math.abs(Math.round(s.x * 7 + s.z * 3)) + i) % v.length]; s.title = e[0]; s.text = e[1]; });
 
 /* ================= markers ================= */
@@ -120,8 +143,8 @@ const dockBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 50, 10, 1, 
 
 /* ================= traffic + pedestrians ================= */
 const CARN = 48, PEDN = 36;
-const carMesh = new THREE.InstancedMesh(W.carGeo, W.carMat, CARN); carMesh.frustumCulled = false; scene.add(carMesh);
-const pedMesh = new THREE.InstancedMesh(makePedGeo(), new THREE.MeshLambertMaterial({ vertexColors: true }), PEDN); pedMesh.frustumCulled = false; scene.add(pedMesh);
+const carMesh = new THREE.InstancedMesh(W.carGeo, W.carMat, CARN); carMesh.frustumCulled = false; carMesh.castShadow = true; scene.add(carMesh);
+const pedMesh = new THREE.InstancedMesh(makePedGeo(), new THREE.MeshLambertMaterial({ vertexColors: true }), PEDN); pedMesh.frustumCulled = false; pedMesh.castShadow = true; scene.add(pedMesh);
 const tmpC = new THREE.Color();
 const JACK = ['#d9534f', '#4f7ed9', '#e2b93b', '#5aa56a', '#8b5fb5', '#f0f0f0', '#333a44', '#e67e3c'];
 const carsS = [], pedsS = [];
@@ -151,8 +174,8 @@ for (let i = 0; i < CARN; i++) { carsS.push({ ri: -1, vi: 0, s: 0, dir: 1, sp: 6
 for (let i = 0; i < PEDN; i++) { pedsS.push({ ri: -1, vi: 0, s: 0, dir: 1, sp: 1.1 + Math.random() * 0.5, side: Math.random() < 0.5 ? 1 : -1, x: 1e5, z: 1e5, ph: Math.random() * 6 }); tmpC.set(JACK[i % 8]); pedMesh.setColorAt(i, tmpC); }
 
 /* ================= player + bike model ================= */
-const S = { boost: 1, surf: 1, view: 1, x: 0, z: 0, yaw: 0, v: 0, steer: 0, stand: false, dist: 0, top: 0, time: 0, bump: 0, lookY: 0, lookP: 0, phase: 0 };
-const st0 = stops.find(s => s.t === 'station' && s.n.includes('미사')) || stops[0];
+const S = { vx: 0, vz: 0, slip: 0, drifting: false, boost: 1, surf: 1, view: 1, x: 0, z: 0, yaw: 0, v: 0, steer: 0, stand: false, dist: 0, top: 0, time: 0, bump: 0, lookY: 0, lookP: 0, phase: 0 };
+const st0 = stops.find(s => D.start && s.n.includes(D.start)) || stops.find(s => s.t === 'station') || stops.slice().sort((a, b) => (a.x * a.x + a.z * a.z) - (b.x * b.x + b.z * b.z))[0] || { x: 0, z: 0, t: 'x', n: '', done: true };
 { const sp = snap(st0.x, st0.z, 4); const sg = segs[sp.id]; const fx = sg[2] - sg[0], fz = sg[3] - sg[1]; S.x = sp.x; S.z = sp.z; S.yaw = Math.atan2(-fx, -fz); }
 stops.forEach(s => { if (s === st0) { s.done = true; } }); refreshBeams();
 S.startX = S.x; S.startZ = S.z;
@@ -182,7 +205,10 @@ mk(new THREE.BoxGeometry(0.7, 0.35, 1.5), AM.body, atv, 0, 0.62, 0); mk(new THRE
 mk(new THREE.BoxGeometry(0.9, 0.08, 0.55), AM.body, atv, 0, 0.78, -0.95); mk(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 6).rotateZ(Math.PI / 2), AM.dark, atv, 0, 1.12, -0.38);
 mk(new THREE.BoxGeometry(0.45, 0.5, 0.28), AM.suit, atv, 0, 1.3, 0.35); mk(new THREE.SphereGeometry(0.17, 12, 10), AM.helm, atv, 0, 1.72, 0.28); mk(new THREE.BoxGeometry(0.3, 0.14, 0.4), AM.suit, atv, 0, 1.05, 0.5);
 for (const sx of [-1, 1]) { const a = mk(new THREE.CylinderGeometry(0.05, 0.05, 0.6, 6), AM.suit, atv, sx * 0.3, 1.25, -0.05); a.rotation.x = 1.1; }
+atv.traverse(o => { if (o.isMesh) o.castShadow = true; });
 const hl = mk(new THREE.BoxGeometry(0.3, 0.12, 0.06), new THREE.MeshBasicMaterial({ color: '#fff7c8' }), atv, 0, 0.82, -1.24);
+const SKN = 400; const skGeo = new THREE.PlaneGeometry(0.28, 0.9).rotateX(-Math.PI / 2); const skM = new THREE.InstancedMesh(skGeo, new THREE.MeshBasicMaterial({ color: '#111', transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), SKN); skM.frustumCulled = false; scene.add(skM); let skI = 0; const skD = new THREE.Object3D(); skM.count = 0;
+function skid() { for (const sx of [-0.55, 0.55]) { skD.position.set(S.x + Math.cos(S.yaw) * sx + Math.sin(S.yaw) * -0.85 * -1, 0.06, S.z - Math.sin(S.yaw) * sx + Math.cos(S.yaw) * 0.85); skD.rotation.set(0, Math.atan2(S.vx, S.vz), 0); skD.updateMatrix(); skM.setMatrixAt(skI % SKN, skD.matrix); skI++; } skM.count = Math.min(SKN, skI); skM.instanceMatrix.needsUpdate = true; }
 /* dust */
 const DN = 60; const dGeo = new THREE.BufferGeometry(); const dPos = new Float32Array(DN * 3); dGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3));
 const dPts = new THREE.Points(dGeo, new THREE.PointsMaterial({ color: '#b9a98a', size: 1.6, transparent: true, opacity: 0.45, depthWrite: false })); dPts.frustumCulled = false; scene.add(dPts);
@@ -204,13 +230,17 @@ function applyTod(dt) {
   cur.si = lerp(cur.si, T.si, k); cur.hemi = lerp(cur.hemi, T.hemi, k); cur.night = lerp(cur.night, T.night, k); cur.fog = lerp(cur.fog, T.fog, k);
   skyU.top.value.copy(cur.top); skyU.hor.value.copy(cur.hor); scene.fog.color.copy(cur.hor); scene.fog.far = cur.fog;
   sun.color.copy(cur.sun); sun.intensity = cur.si; hemi.intensity = cur.hemi; hemi.color.copy(cur.hor).lerp(new THREE.Color('#ffffff'), 0.4); W.uNight.value = cur.night;
-  sun.position.set(S.x + cur.dir.x * 200, cur.dir.y * 200, S.z + cur.dir.z * 200); sun.target.position.set(S.x, 0, S.z);
+  const sdn = cur.dir.clone().normalize(); const sx = Math.round(S.x / 4) * 4, sz = Math.round(S.z / 4) * 4; sun.position.set(sx + sdn.x * 260, sdn.y * 260 + 20, sz + sdn.z * 260); sun.target.position.set(sx, 0, sz); sun.target.updateMatrixWorld();
+  skyU.sdir.value.copy(sdn); skyU.sunC.value.copy(cur.sun); skyU.uT.value = S.time + performance.now() / 1000; skyU.cl.value = 1 - cur.night * .85;
+  hillsMat.color.copy(cur.hor).lerp(new THREE.Color('#587463'), 0.55).multiplyScalar(0.55 + 0.45 * (1 - cur.night)); hills.position.set(S.x, 0, S.z);
+  W.waterMat.normalMap.offset.set(performance.now() * 0.00003, performance.now() * 0.00002); W.waterMat.color.copy(cur.top).lerp(new THREE.Color('#2f6f8f'), 0.55);
+  sun.castShadow = SHADOW && cur.night < 0.7;
   head.intensity = cur.night > 0.6 ? 90 * cur.night : 0;
   document.querySelector('meta[name=theme-color]').content = '#' + cur.hor.getHexString();
 }
 
 /* ================= input ================= */
-const K = {}; const T = { l: false, r: false, p: false, b: false };
+const K = {}; const T = { l: false, r: false, p: false, b: false, hb: false, tilt: 0 };
 let state = 'load';
 addEventListener('keydown', e => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
@@ -230,14 +260,22 @@ canvas.addEventListener('pointerdown', e => { audioInit(); if (state === 'intro'
 canvas.addEventListener('pointermove', e => { if (!drag) return; S.lookY = clamp(drag.yaw - (e.clientX - drag.x) * 0.006, -1.9, 1.9); S.lookP = clamp(drag.p - (e.clientY - drag.y) * 0.004, -0.6, 0.6); });
 const endDrag = () => { drag = null; }; canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
 const hold = (id, k) => { const b = $(id); const on = e => { e.preventDefault(); T[k] = true; audioInit(); }, off = e => { e.preventDefault(); T[k] = false; }; b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off); };
-hold('tl', 'l'); hold('tr', 'r'); hold('tp', 'p'); hold('tb', 'b');
-$('ts').addEventListener('pointerdown', e => { e.preventDefault(); S.standLatch = !S.standLatch; });
+$('ts').addEventListener('pointerup', () => { }); hold('tl', 'l'); hold('tr', 'r'); hold('tp', 'p'); hold('tb', 'b'); if ($('thb')) hold('thb', 'hb');
+$('ts').addEventListener('pointerdown', e => { e.preventDefault(); S.standLatch = true; audioInit(); }); $('ts').addEventListener('pointerup', () => S.standLatch = false); $('ts').addEventListener('pointerleave', () => S.standLatch = false); $('ts').addEventListener('pointercancel', () => S.standLatch = false);
 $('tbell').addEventListener('pointerdown', e => { e.preventDefault(); bell(); });
 $('tv').addEventListener('pointerdown', e => { e.preventDefault(); S.view ^= 1; });
 if (matchMedia('(pointer:coarse)').matches) $('touch').classList.add('on');
 $('bpause').onclick = () => togglePause(); $('bmap').onclick = () => toggleMap(); $('btime').onclick = () => cycleTod(); $('bsnd').onclick = () => { muted = !muted; if (AC) muted ? AC.suspend() : AC.resume(); toast(muted ? '소리 끔' : '소리 켬'); audioInit(); };
 $('bresume').onclick = () => setState('ride'); $('bcred').onclick = () => $('cred').classList.add('on'); $('bcx').onclick = () => $('cred').classList.remove('on'); $('bmc').onclick = () => toggleMap();
 $('dkgo').onclick = () => { $('dock').classList.remove('on'); state = 'ride'; dockCool = performance.now() + 20000; };
+document.querySelectorAll('#mapsel button').forEach(b => { if (b.dataset.m === MAPID) b.classList.add('on'); b.onclick = () => { localStorage.setItem('atv.map', b.dataset.m); location.search = '?map=' + b.dataset.m; }; });
+let tiltOn = false; const btilt = $('btilt');
+btilt.onclick = async () => { if (!tiltOn) { try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') { toast('기울기 권한이 거부되었어요'); return; } } } catch (e) { } tiltOn = true; } else tiltOn = false; btilt.textContent = '기울기 조향: ' + (tiltOn ? '켬' : '끔'); };
+addEventListener('deviceorientation', e => { if (!tiltOn || e.gamma == null) return; const a = (screen.orientation && screen.orientation.angle) || 0; let t = a === 90 ? -e.beta : a === 270 || a === -90 ? e.beta : e.gamma; if (Math.abs(t) < 3) t = 0; T.tilt = clamp(t / 24, -1, 1); });
+$('bfs').onclick = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen(); if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => { }); } } catch (e) { toast('전체화면을 지원하지 않아요'); } };
+let wl = null; const keepAwake = async () => { try { if (navigator.wakeLock && !wl) { wl = await navigator.wakeLock.request('screen'); wl.addEventListener('release', () => wl = null); } } catch (e) { } };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
 function cycleTod() { todI = (todI + 1) % TOD.length; toast('시간대: ' + TOD[todI].n); }
 function setState(s) {
   state = s; $('pause').classList.toggle('on', s === 'pause'); $('map').classList.toggle('on', s === 'map'); $('hud').classList.toggle('on', s !== 'intro' && s !== 'load');
@@ -271,7 +309,7 @@ let stopT = 0; function showStop(s, n) { const e = $('stop'); e.querySelector('.
 let hintT = 0; function hint(t, ms = 6000) { const e = $('hint'); e.textContent = t; e.classList.add('on'); clearTimeout(hintT); hintT = setTimeout(() => e.classList.remove('on'), ms); }
 
 /* ================= minimap ================= */
-const b = D.bounds; const BS = 0.35; const BX = b[0] - 40, BZ = b[1] - 40;
+const b = D.bounds; const BS = Math.min(0.35, 2600 / Math.max(b[2] - b[0], b[3] - b[1] + 1)); const BX = b[0] - 40, BZ = b[1] - 40;
 const base = document.createElement('canvas'); base.width = Math.ceil((b[2] - b[0] + 80) * BS); base.height = Math.ceil((b[3] - b[1] + 80) * BS);
 (function drawBase() {
   const x = base.getContext('2d'); x.fillStyle = '#e8ebd8'; x.fillRect(0, 0, base.width, base.height);
@@ -279,7 +317,7 @@ const base = document.createElement('canvas'); base.width = Math.ceil((b[2] - b[
   const poly = (p, f) => { x.beginPath(); for (let i = 0; i < p.length; i += 2) { const [a, c] = T(p[i], p[i + 1]); i ? x.lineTo(a, c) : x.moveTo(a, c); } x.closePath(); x.fillStyle = f; x.fill(); };
   const line = (p, w, s) => { x.beginPath(); for (let i = 0; i < p.length; i += 2) { const [a, c] = T(p[i], p[i + 1]); i ? x.lineTo(a, c) : x.moveTo(a, c); } x.strokeStyle = s; x.lineWidth = Math.max(0.6, w * BS); x.lineJoin = 'round'; x.lineCap = 'round'; x.stroke(); };
   D.grn.forEach(g => poly(g.p, ['#c6e1a8', '#a5cc8e', '#e0d4ae', '#d2e8c2'][g.c]));
-  D.wtr.forEach(w => { if (w.a) poly(w.p, '#9ccde9'); else line(w.p, w.w >= 60 ? 520 : w.w, '#9ccde9'); });
+  D.wtr.forEach(w => { if (w.a) poly(w.p, '#9ccde9'); else line(w.p, w.hw ? w.hw * 2 : (w.w >= 60 ? 520 : w.w), '#9ccde9'); });
   D.blds.forEach(bd => poly(bd.p, '#d6cdc2'));
   const order = [6, 5, 4, 3, 2, 1, 0, 7];
   for (const k of order) for (const r of rd) if (r.k === k) { const w = r.k === 7 ? 3.2 : r.k === 6 ? 1.6 : Math.max(2.5, r.w); line(r.p, w + (r.k <= 4 ? 2 : 0), r.k <= 4 ? '#ffffff' : r.k === 7 ? '#ffffff' : '#f4f1e8'); }
@@ -307,7 +345,7 @@ bmcv.addEventListener('click', e => {
   if (!bmView) return; const r = bmcv.getBoundingClientRect(); const px = (e.clientX - r.left) * bmcv.width / r.width, py = (e.clientY - r.top) * bmcv.height / r.height;
   const wx = (px - bmView.ox) / bmView.s / BS + BX, wz = (py - bmView.oy) / bmView.s / BS + BZ; const sp = snap(wx, wz, 12);
   if (sp.id < 0 || sp.dist > 300) { toast('근처에 달릴 수 있는 길이 없어요'); return; }
-  const sg = segs[sp.id]; S.x = sp.x; S.z = sp.z; S.yaw = Math.atan2(-(sg[2] - sg[0]), -(sg[3] - sg[1])); S.v = 0; setState('ride'); toast('이동했어요');
+  const sg = segs[sp.id]; S.x = sp.x; S.z = sp.z; S.yaw = Math.atan2(-(sg[2] - sg[0]), -(sg[3] - sg[1])); S.v = 0; S.vx = 0; S.vz = 0; setState('ride'); toast('이동했어요');
 });
 
 /* ================= ride loop ================= */
@@ -318,7 +356,9 @@ function updateStreet() {
   for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const a = sgrid.get(cellKey(cx + i, cz + j)); if (!a) continue; for (const id of a) { const nm = roadName(id); if (!nm) continue; const d = distSeg(S.x, S.z, segs[id])[0] - rd[segs[id][5]].w / 2; if (!b1 || d < b1.d) { if (b1 && b1.nm !== nm && (!b2 || b1.d < b2.d)) b2 = b1; b1 = { d, nm }; } else if (nm !== b1.nm && (!b2 || d < b2.d) && d < 45) b2 = { d, nm }; } }
   if (b1 && b1.d < 30) { $('stn').textContent = b1.nm; $('stc').textContent = (b2 ? '교차로 ' + b2.nm + ' · ' : '') + district(); } else { $('stn').textContent = '길 위'; $('stc').textContent = district(); }
 }
-function district() { if (S.x < -1350) return '서울 강동구 강일동·상일동 일대'; if (S.z > 1000 && S.x > 300) return '하남시 풍산·덕풍 일대'; return '하남시 미사강변도시'; }
+const DEFD = { misa: '하남시 미사강변도시', gwanggyo: '수원시 광교신도시', hapcheon: '경남 합천군', dam: '경남 합천군 합천댐' };
+function district() { if (MAPID === 'misa') { if (S.x < -1350) return '서울 강동구 강일동·상일동 일대'; if (S.z > 1000 && S.x > 300) return '하남시 풍산·덕풍 일대'; return DEFD.misa; }
+  let b = null, bd = 1e12; for (const l of (D.labels || [])) { const d = (l.x - S.x) ** 2 + (l.z - S.z) ** 2; if (d < bd) { bd = d; b = l; } } return b && bd < 2200 * 2200 ? b.n + ' 일대' : DEFD[MAPID]; }
 
 function tryMove(dx, dz) {
   const nx = S.x + dx, nz = S.z + dz; const t = terr(nx, nz);
@@ -332,26 +372,38 @@ function nearParked(x, z) { const k = Math.floor(x / 6) + ',' + Math.floor(z / 6
 
 function update(dt) {
   S.time += dt;
-  const pedal = K.KeyW || K.ArrowUp || T.p, brake = K.KeyS || K.ArrowDown || T.b; const sin = ((K.KeyD || K.ArrowRight || T.r) ? 1 : 0) - ((K.KeyA || K.ArrowLeft || T.l) ? 1 : 0);
+  const pedal = K.KeyW || K.ArrowUp || T.p, brake = K.KeyS || K.ArrowDown || T.b; const sin = clamp(((K.KeyD || K.ArrowRight || T.r) ? 1 : 0) - ((K.KeyA || K.ArrowLeft || T.l) ? 1 : 0) + T.tilt, -1, 1);
   const wantBoost = (K.ShiftLeft || K.ShiftRight || S.standLatch) && pedal && S.boost > 0.02; S.stand = !!wantBoost;
   S.boost = clamp(S.boost + (wantBoost ? -0.4 : 0.15) * dt, 0, 1); $('bb').style.width = (S.boost * 100) + '%';
-  const vmax = wantBoost ? 22 : 16; const surf = S.surf = terr(S.x, S.z) || 3;
-  const cap = surf === 3 ? 9 : surf === 2 ? 13 : vmax;
-  if (pedal) S.v += (wantBoost ? 9 : 6) * (1 - clamp(S.v / vmax, 0, 1)) * dt;
-  S.v -= (0.4 + 0.004 * S.v * S.v) * dt * (pedal ? 0.4 : 1);
-  if (brake) { if (S.v > 0.3) S.v -= 14 * dt; else S.v = Math.max(-3.5, S.v - 4 * dt); }
-  if (K.Space) S.v -= Math.sign(S.v) * 5 * dt;
-  if (S.v > cap) S.v -= 6 * dt;
-  if (!brake && S.v < 0) S.v = Math.min(0, S.v + 6 * dt);
-  S.steer += (sin - S.steer) * Math.min(1, dt * 6);
-  const turn = S.steer * clamp(Math.abs(S.v) / 2.5, 0, 1) * (1.5 - 0.045 * Math.abs(S.v)) * (K.Space ? 1.6 : 1) * Math.sign(S.v || 1);
+  const vmax = wantBoost ? 30 : 21; const surf = S.surf = terr(S.x, S.z) || 3;
+  const cap = surf === 3 ? 13 : surf === 2 ? 17 : vmax;
+  const fx = -Math.sin(S.yaw), fz = -Math.cos(S.yaw), rx = Math.cos(S.yaw), rz = -Math.sin(S.yaw);
+  let f = S.vx * fx + S.vz * fz, lat = S.vx * rx + S.vz * rz;
+  if (pedal) f += (wantBoost ? 14 : 9.5) * (1 - clamp(f / vmax, 0, 1)) * dt;
+  f -= (0.5 + 0.006 * f * f) * dt * Math.sign(f) * (pedal ? 0.4 : 1);
+  if (surf === 3) f -= 2.2 * dt * Math.sign(f); if (surf === 2) f -= 0.9 * dt * Math.sign(f);
+  if (brake) { if (f > 0.4) f -= 17 * dt; else f = Math.max(-4.5, f - 5 * dt); }
+  if (f > cap) f -= 9 * dt;
+  const hb = !!(K.Space || T.hb);
+  const grip = hb ? 0.9 : (surf === 1 ? 6.5 : surf === 2 ? 3.6 : 2.6) * (wantBoost ? 0.8 : 1);
+  lat *= Math.exp(-grip * dt); if (hb) f -= Math.sign(f) * 3 * dt;
+  S.steer += (sin - S.steer) * Math.min(1, dt * 7);
+  const spd = Math.abs(f); const turn = S.steer * clamp(spd / 2.2, 0, 1) * (1.9 - 0.05 * Math.min(spd, 24)) * (hb ? 1.7 : 1) * Math.sign(f || 1);
   S.yaw -= turn * dt;
-  const fx = -Math.sin(S.yaw), fz = -Math.cos(S.yaw); const step = S.v * dt;
-  if (step !== 0) {
-    const ox = S.x, oz = S.z; const r = tryMove(fx * step, fz * step);
-    if (nearParked(S.x, S.z)) { S.x = ox; S.z = oz; S.v *= -0.2; bumpFx(); }
-    else if (r <= 0) { if (r === 0) { S.v *= -0.15; bumpFx(); } else S.v *= 0.97; }
-    S.dist += Math.hypot(S.x - ox, S.z - oz); if (surf !== 1 && Math.abs(S.v) > 3) dust(S.v);
+  // converting velocity to new heading: lateral slip grows when turning fast (oversteer)
+  const nfx = -Math.sin(S.yaw), nfz = -Math.cos(S.yaw), nrx = Math.cos(S.yaw), nrz = -Math.sin(S.yaw);
+  const vx0 = fx * f + rx * lat, vz0 = fz * f + rz * lat; const f2 = vx0 * nfx + vz0 * nfz, l2 = vx0 * nrx + vz0 * nrz;
+  S.vx = nfx * (f2 * 0.985 + f * 0.015) + nrx * l2; S.vz = nfz * (f2 * 0.985 + f * 0.015) + nrz * l2;
+  S.v = S.vx * nfx + S.vz * nfz; S.slip = S.vx * nrx + S.vz * nrz;
+  const stepx = S.vx * dt, stepz = S.vz * dt;
+  if (stepx !== 0 || stepz !== 0) {
+    const ox = S.x, oz = S.z; const r = tryMove(stepx, stepz);
+    if (nearParked(S.x, S.z)) { S.x = ox; S.z = oz; S.vx *= -0.25; S.vz *= -0.25; bumpFx(); }
+    else if (r <= 0) { if (r === 0) { S.vx *= -0.2; S.vz *= -0.2; bumpFx(); } else { S.vx *= 0.97; S.vz *= 0.97; } }
+    S.dist += Math.hypot(S.x - ox, S.z - oz);
+    if (surf !== 1 && Math.hypot(S.vx, S.vz) > 3) dust(S.v);
+    if ((Math.abs(S.slip) > 3.2 || hb && Math.abs(S.v) > 6)) { dust(S.v); skid(); if (!S.drifting) { S.drifting = true; toast('드리프트!', 900); } } else S.drifting = false;
+    if (surf !== 1 && Math.abs(S.v) > 5) S.bump = Math.max(S.bump, 0.25 + Math.random() * 0.25);
   }
   S.top = Math.max(S.top, Math.abs(S.v));
   S.phase += S.v * dt * 1.1; S.bump = Math.max(0, S.bump - dt * 3);
@@ -373,7 +425,7 @@ function update(dt) {
   lastName -= dt; if (lastName <= 0) { lastName = 0.35; updateStreet(); }
   $('spv').textContent = Math.round(S.v * 3.6);
 }
-function bumpFx() { if (S.bump < 0.3) { S.bump = 1; thump(); } }
+function bumpFx() { if (S.bump < 0.3) { S.bump = 1; thump(); if (navigator.vibrate) navigator.vibrate(40); } }
 
 function moveTraffic(dt) {
   // cars
@@ -413,13 +465,13 @@ function startIntro() {
   state = 'intro'; introT = 0; $('intro').classList.add('on'); $('load').style.opacity = 0; setTimeout(() => $('load').style.display = 'none', 600);
 }
 function skipIntro() { if (state !== 'intro') return; introT = INTRO; }
-function endIntro() { $('intro').classList.remove('on'); setState('ride'); hint('W 가속 · A / D 핸들 · S 브레이크 · Shift 부스트 · V 시점', 8000); audioInit(); }
+function endIntro() { keepAwake(); $('intro').classList.remove('on'); setState('ride'); hint('W 가속 · A / D 핸들 · S 브레이크 · Shift 부스트 · V 시점', 8000); audioInit(); }
 
 let last = performance.now(), fpsAcc = 0, fpsN = 0, adapt = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  fpsAcc += dt; fpsN++; if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; if (fps < 28 && PR > 0.7) { PR = Math.max(0.7, PR - 0.2); renderer.setPixelRatio(PR); resize(); } else if (fps > 58 && PR < Math.min(devicePixelRatio || 1, 1.5) - 0.05 && ++adapt > 2) { PR = Math.min(Math.min(devicePixelRatio || 1, 1.5), PR + 0.1); renderer.setPixelRatio(PR); resize(); adapt = 0; } }
+  fpsAcc += dt; fpsN++; if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; if (fps < 24 && SHADOW && PR <= 0.9) { SHADOW = false; toast('성능을 위해 그림자를 껐어요'); } if (fps < 28 && PR > 0.7) { PR = Math.max(0.7, PR - 0.2); renderer.setPixelRatio(PR); resize(); } else if (fps > 58 && PR < Math.min(devicePixelRatio || 1, 1.5) - 0.05 && ++adapt > 2) { PR = Math.min(Math.min(devicePixelRatio || 1, 1.5), PR + 0.1); renderer.setPixelRatio(PR); resize(); adapt = 0; } }
   if (state === 'ride') update(dt);
   else if (state === 'intro') { introT += dt; moveTraffic(dt); if (introT >= INTRO) endIntro(); }
   applyTod(dt);

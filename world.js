@@ -7,7 +7,7 @@ const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 42
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 class Buf {
-  constructor() { this.p = []; this.n = []; this.c = []; this.u = []; }
+  constructor(wuv) { this.p = []; this.n = []; this.c = []; this.u = []; this.w = wuv; }
   tri(a, b, c, n, cl, ua, ub, uc) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
@@ -15,7 +15,7 @@ class Buf {
     this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
     this.n.push(n[0], n[1], n[2], n[0], n[1], n[2], n[0], n[1], n[2]);
     this.c.push(cl[0], cl[1], cl[2], cl[0], cl[1], cl[2], cl[0], cl[1], cl[2]);
-    this.u.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]);
+    if (this.w) this.u.push(a[0] * 0.125, a[2] * 0.125, b[0] * 0.125, b[2] * 0.125, c[0] * 0.125, c[2] * 0.125); else this.u.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]);
   }
   geo() {
     const g = new THREE.BufferGeometry();
@@ -31,8 +31,8 @@ const Z0 = [0, 0];
 const UP = [0, 1, 0];
 
 export function buildWorld(D, scene, onProgress) {
-  const layers = { cover: new Map(), side: new Map(), road: new Map(), mark: new Map(), bld: new Map(), lamp: new Map() };
-  const get = (L, x, z) => { const k = Math.floor(x / TS) + ',' + Math.floor(z / TS); let b = layers[L].get(k); if (!b) { b = new Buf(); layers[L].set(k, b); } return b; };
+  const layers = { cover: new Map(), water: new Map(), side: new Map(), road: new Map(), mark: new Map(), bld: new Map(), lamp: new Map() };
+  const get = (L, x, z) => { const k = Math.floor(x / TS) + ',' + Math.floor(z / TS); let b = layers[L].get(k); if (!b) { b = new Buf(L === 'cover' || L === 'water' || L === 'side' || L === 'road' || L === 'mark'); layers[L].set(k, b); } return b; };
   const trees = new Map(), parked = new Map(), treeHash = new Map();
   const addTree = (x, z, s, c) => { getL(trees, x, z).push([x, z, s, c]); const hk = Math.floor(x / 6) + ',' + Math.floor(z / 6); (treeHash.get(hk) || treeHash.set(hk, []).get(hk)).push([x, z]); };
   const getL = (m, x, z) => { const k = Math.floor(x / TS) + ',' + Math.floor(z / TS); let a = m.get(k); if (!a) { a = []; m.set(k, a); } return a; };
@@ -93,7 +93,7 @@ export function buildWorld(D, scene, onProgress) {
   onProgress && onProgress(0.25);
 
   /* ---- polygons: green + water ---- */
-  const GC = [col('#a9c98a'), col('#6f9f5f'), col('#c9be93'), col('#c8d8a8')];
+  const GC = [col('#a9c98a'), col('#6f9f5f'), col('#bfc388'), col('#c8d8a8')];
   const poly = (L, flat, y, cl) => {
     const pts = []; for (let i = 0; i < flat.length; i += 2) pts.push(new THREE.Vector2(flat[i], flat[i + 1]));
     if (pts.length < 3) return;
@@ -104,10 +104,10 @@ export function buildWorld(D, scene, onProgress) {
   };
   const greens = [];
   for (const g of D.grn) { poly('cover', g.p, 0.015 + g.c * 0.003, GC[g.c]); if (g.c !== 2) greens.push(g); }
-  const WC = col('#7fb4d8');
+  const WC = col('#ffffff');
   for (const w of D.wtr) {
-    if (w.a) poly('cover', w.p, 0.05, WC);
-    else { const ww = w.w >= 60 ? 520 : w.w; if (w.p.length >= 4) ribbon('cover', w.p, ww, 0.05, WC); }
+    if (w.a) poly('water', w.p, 0.05, WC);
+    else { const ww = w.hw ? w.hw * 2 : (w.w >= 60 ? 520 : w.w); if (w.p.length >= 4) ribbon('water', w.p, ww, 0.05, WC); }
   }
   onProgress && onProgress(0.4);
 
@@ -201,11 +201,19 @@ export function buildWorld(D, scene, onProgress) {
   onProgress && onProgress(0.85);
 
   /* ---- materials & meshes ---- */
+  const mkTex = (size, draw, rep = true) => { const cv = document.createElement('canvas'); cv.width = cv.height = size; const x = cv.getContext('2d'); draw(x, size); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+  const noise = (x, s, n, a0, a1, cs) => { for (let i = 0; i < n; i++) { const v = a0 + Math.random() * (a1 - a0); x.fillStyle = cs ? cs(v) : 'rgba(' + v + ',' + v + ',' + v + ',0.5)'; const r = 0.5 + Math.random() * 1.5; x.fillRect(Math.random() * s, Math.random() * s, r, r); } };
+  const texAsph = mkTex(256, (x, s) => { x.fillStyle = '#b9b9b9'; x.fillRect(0, 0, s, s); noise(x, s, 5000, 120, 235); noise(x, s, 800, 0, 70); x.strokeStyle = 'rgba(40,40,40,.35)'; x.lineWidth = 1; for (let i = 0; i < 4; i++) { x.beginPath(); let px = Math.random() * s, py = Math.random() * s; x.moveTo(px, py); for (let k = 0; k < 6; k++) { px += (Math.random() - .5) * 40; py += (Math.random() - .5) * 40; x.lineTo(px, py); } x.stroke(); } });
+  const texGrass = mkTex(256, (x, s) => { x.fillStyle = '#c9d0b8'; x.fillRect(0, 0, s, s); for (let i = 0; i < 3500; i++) { const g = 150 + Math.random() * 90; x.strokeStyle = 'rgba(' + (g - 50) + ',' + g + ',' + (g - 80) + ',0.45)'; x.lineWidth = 1; const px = Math.random() * s, py = Math.random() * s; x.beginPath(); x.moveTo(px, py); x.lineTo(px + (Math.random() - .5) * 3, py - 2 - Math.random() * 4); x.stroke(); } noise(x, s, 600, 100, 160, v => 'rgba(' + (v - 40) + ',' + v + ',' + (v - 60) + ',0.4)'); });
+  const texPave = mkTex(128, (x, s) => { x.fillStyle = '#d8d4cb'; x.fillRect(0, 0, s, s); noise(x, s, 1500, 150, 240); x.strokeStyle = 'rgba(90,86,80,.55)'; x.lineWidth = 1.2; for (let i = 0; i <= 4; i++) { x.beginPath(); x.moveTo(0, i * s / 4); x.lineTo(s, i * s / 4); x.stroke(); x.beginPath(); x.moveTo(i * s / 4 + (i % 2) * 8, 0); x.lineTo(i * s / 4 + (i % 2) * 8, s); x.stroke(); } });
+  const texWater = mkTex(256, (x, s) => { x.fillStyle = '#8080ff'; x.fillRect(0, 0, s, s); for (let i = 0; i < 700; i++) { const px = Math.random() * s, py = Math.random() * s, r = 4 + Math.random() * 14; const gr = x.createRadialGradient(px, py, 0, px, py, r); const a = Math.random() < .5; gr.addColorStop(0, a ? 'rgba(170,150,255,.5)' : 'rgba(90,110,255,.5)'); gr.addColorStop(1, 'rgba(128,128,255,0)'); x.fillStyle = gr; x.fillRect(px - r, py - r, r * 2, r * 2); } });
+  texWater.colorSpace = THREE.NoColorSpace;
   const lam = (o) => new THREE.MeshLambertMaterial(Object.assign({ vertexColors: true }, o));
   const mats = {
-    cover: lam({ polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 0 }),
-    side: lam({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-    road: lam({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    cover: lam({ map: texGrass, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 0 }),
+    water: new THREE.MeshPhongMaterial({ color: '#4c88ad', specular: '#ffffff', shininess: 120, normalMap: texWater, normalScale: new THREE.Vector2(0.45, 0.45), transparent: true, opacity: 0.88, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    side: lam({ map: texPave, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    road: lam({ map: texAsph, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     mark: lam({ polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
     lamp: lam({ side: THREE.DoubleSide }),
     bld: lam({ side: THREE.DoubleSide }),
@@ -219,12 +227,13 @@ export function buildWorld(D, scene, onProgress) {
 float win = 0.0; float lit = 0.0;
 if (vW.x > -5000.0) { vec2 f = vec2(fract(vW.x / 3.1), fract(vW.y / 3.0)); win = step(.2, f.x) * step(f.x, .8) * step(.3, f.y) * step(f.y, .82) * step(3.0, vW.y);
   vec2 id = vec2(floor(vW.x / 3.1), floor(vW.y / 3.0)); lit = step(.58, fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.17, .23, .31), win * .8); }`)
+  float fl = smoothstep(.0, .06, f.y) * smoothstep(1., .94, f.y); vec3 glass = mix(vec3(.15, .21, .29), vec3(.32, .42, .52), fract(sin(dot(id, vec2(4.1, 9.7))) * 931.7) * .8);
+  diffuseColor.rgb *= mix(.7, 1., smoothstep(0., 8., vW.y)) * (.9 + .1 * fl); diffuseColor.rgb = mix(diffuseColor.rgb, glass, win * .85); }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, .82, .45) * win * lit * uNight * .9;');
   };
   const root = new THREE.Group(); scene.add(root);
-  const order = ['cover', 'side', 'road', 'mark', 'bld', 'lamp'];
-  for (const L of order) for (const [k, b] of layers[L]) { if (!b.p.length) continue; const m = new THREE.Mesh(b.geo(), mats[L]); m.matrixAutoUpdate = false; m.frustumCulled = true; root.add(m); }
+  const order = ['cover', 'water', 'side', 'road', 'mark', 'bld', 'lamp'];
+  for (const L of order) for (const [k, b] of layers[L]) { if (!b.p.length) continue; const m = new THREE.Mesh(b.geo(), mats[L]); m.matrixAutoUpdate = false; m.frustumCulled = true; m.receiveShadow = L !== 'water'; m.castShadow = L === 'bld' || L === 'lamp'; root.add(m); }
 
   // trees (instanced per tile)
   const treeGeo = makeTreeGeo(), carGeo = makeCarGeo();
@@ -233,17 +242,17 @@ if (vW.x > -5000.0) { vec2 f = vec2(fract(vW.x / 3.1), fract(vW.y / 3.0)); win =
   for (const [k, arr] of trees) {
     const im = new THREE.InstancedMesh(treeGeo, tm, arr.length);
     arr.forEach((t, i) => { tmp.position.set(t[0], 0, t[1]); tmp.rotation.set(0, t[0] * 7.3, 0); tmp.scale.set(t[2], t[2] * (0.9 + (t[3] % 3) * 0.12), t[2]); tmp.updateMatrix(); im.setMatrixAt(i, tmp.matrix); cc.set(TCOL[t[3]]); im.setColorAt(i, cc); });
-    im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); root.add(im);
+    im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.castShadow = true; im.receiveShadow = true; root.add(im);
   }
   const CARC = ['#f2f2f0', '#2b2e33', '#9aa0a6', '#c9372c', '#2f5d9b', '#d8d3c4', '#4a4f55', '#7a1f1f'];
   const cm = new THREE.MeshLambertMaterial({ vertexColors: true });
   for (const [k, arr] of parked) {
     const im = new THREE.InstancedMesh(carGeo, cm, arr.length);
     arr.forEach((t, i) => { tmp.position.set(t[0], 0, t[1]); tmp.rotation.set(0, t[2], 0); tmp.scale.set(1, 1, 1); tmp.updateMatrix(); im.setMatrixAt(i, tmp.matrix); cc.set(CARC[t[3]]); im.setColorAt(i, cc); });
-    im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); root.add(im);
+    im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.castShadow = true; root.add(im);
   }
   onProgress && onProgress(1);
-  return { root, uNight, carGeo, carMat: cm, parkedHash, treeHash, treeCount, parkedCount, CARC };
+  return { root, uNight, waterMat: mats.water, texGrass, carGeo, carMat: cm, parkedHash, treeHash, treeCount, parkedCount, CARC };
 }
 
 export function pip(p, x, z) {
