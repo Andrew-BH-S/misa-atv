@@ -1,7 +1,10 @@
 import * as THREE from './three.module.min.js';
-import { buildWorld, pip, makePedGeo, roadGrid, TS } from './world.js?v=20261227b';
-import { loadModels, makeEnv, Fleet, Walkers, Player } from './actors.js?v=20261227d';
-import { Labels } from './labels.js?v=20261227b';
+import { buildWorld, pip, makePedGeo, roadGrid, TS } from './world.js?v=20261228a';
+import { loadModels, makeEnv, Fleet, Walkers, Player } from './actors.js?v=20261228a';
+import { Labels } from './labels.js?v=20261228a';
+import { runStart } from './start.js?v=20261228a';
+import { loadTerrain } from './elev.js?v=20261228a';
+import { Ground } from './ground.js?v=20261228a';
 import { RideSound } from './sound.js?v=20261227c';
 
 const $ = id => document.getElementById(id);
@@ -15,17 +18,14 @@ const toast = (t, ms = 2200) => { const e = $('toast'); e.textContent = t; e.cla
 /* ================= data + world ================= */
 const setLoad = (p, m) => { $('lbar').style.width = (p * 100) + '%'; if (m) $('lmsg').textContent = m; };
 setLoad(0.05, '지도를 불러오는 중…');
-const QS = new URLSearchParams(location.search); const TITLE = "Andrew's place tour"; const COURSEALL = fetch('courses.json?v=20261227b').then(r => r.json()).catch(() => ({}));
+const QS = new URLSearchParams(location.search); const TITLE = "Andrew's place tour"; const COURSEALL = fetch('courses.json?v=20261228a').then(r => r.json()).catch(() => ({}));
 /* start screen: pick a region, a course and a vehicle before anything is loaded */
 const MAPID = await (async () => {
   let m = (q => q === 'dam' ? 'hapcheon' : ['misa', 'gwanggyo', 'hapcheon', 'jinju'].includes(q) ? q : 'misa')(QS.get('map') || localStorage.getItem('atv.map'));
   if (QS.get('go') === '1') { QS.delete('go'); history.replaceState(null, '', '?' + QS); return m; }
-  const box = $('start'), rs = [...box.querySelectorAll('[data-sm]')], vs = [...box.querySelectorAll('[data-sv]')], cs = $('scourse'); let v = QS.get('veh') || localStorage.getItem('atv.veh') || 'atv', c = QS.get('course') || '0'; if (!vs.some(b => b.dataset.sv === v)) v = 'atv';
   const all = await Promise.race([COURSEALL, new Promise(r => setTimeout(() => r({}), 4000))]);
-  const draw = () => { rs.forEach(b => { b.classList.toggle('on', b.dataset.sm === m); b.setAttribute('aria-pressed', b.dataset.sm === m); }); vs.forEach(b => { b.classList.toggle('on', b.dataset.sv === v); b.setAttribute('aria-pressed', b.dataset.sv === v); }); cs.innerHTML = '';
-    const list = all[m] || []; if (c !== 'free' && !list[+c]) c = '0'; [...list.map((q, i) => [String(i), q.n, q.c.map(p => p.n).join(' → ') + ' · ' + (q.len / 1000).toFixed(1) + 'km']), ['free', '자유 주행', '정해진 길 없이 마음대로 달리기']].forEach(([k, n, d]) => { const b = document.createElement('button'), t = document.createElement('b'), s = document.createElement('small'); t.textContent = n; s.textContent = d; b.append(t, s); b.classList.toggle('on', c === k); b.setAttribute('aria-pressed', c === k); b.onclick = () => { c = k; draw(); }; cs.appendChild(b); }); };
-  rs.forEach(b => b.onclick = () => { m = b.dataset.sm; c = '0'; draw(); }); vs.forEach(b => b.onclick = () => { v = b.dataset.sv; draw(); }); draw(); box.classList.add('on'); $('sgo').focus({ preventScroll: true });
-  await new Promise(r => { $('sgo').onclick = r; }); box.classList.remove('on'); localStorage.setItem('atv.veh', v); QS.set('map', m); QS.set('veh', v); QS.set('course', c); history.replaceState(null, '', '?' + QS); return m;
+  const p = await runStart({ courses: all, map: m, veh: QS.get('veh') || localStorage.getItem('atv.veh') || 'atv', course: QS.get('course') || '0', ver: '20261228a', best: (mp, i, v) => +localStorage.getItem('atv.best2.' + mp + '.' + i + '.' + v) || 0 });
+  localStorage.setItem('atv.veh', p.veh); QS.set('map', p.map); QS.set('veh', p.veh); QS.set('course', p.course); history.replaceState(null, '', '?' + QS); return p.map;
 })();
 const MAPINFO = { misa: ['하남 미사', '하남시 미사강변도시 · 한강 · 조정경기장', 'data.json'], gwanggyo: ['수원 광교', '수원 광교신도시 · 아주대 · 삼성전자 디지털시티', 'data_gwanggyo.json'], hapcheon: ['합천', '율곡농협 출발 · 합천읍 · 초계 · 합천댐', 'data_hapcheon.json'], jinju: ['진주', '진주시 이현동 · 진주성 · 남강 · 시청', 'data_jinju.json'] };
 localStorage.setItem('atv.map', MAPID);
@@ -38,30 +38,27 @@ if (RURAL) { let sd2 = 77; const r2 = () => { sd2 = (sd2 * 1664525 + 1013904223)
       for (let s = 0; s < l; s += 6) { acc += 6; if (acc < nx2) continue; nx2 = acc + 16 + r2() * 28; const px = x0 + ux * s, pz = z0 + uz * s; let ok = false; for (const q of labs) if ((q.x - px) ** 2 + (q.z - pz) ** 2 < 420 * 420) { ok = true; break; } if (!ok || r2() < 0.35) continue;
         const sd = r2() < 0.5 ? 1 : -1, off = r.w / 2 + 6 + r2() * 5, cx = px - uz * off * sd, cz = pz + ux * off * sd; const bw = 6 + r2() * 3, bl = 8.5 + r2() * 5, h = r2() < 0.22 ? 6 : 3; const a = Math.atan2(ux, uz), ca = Math.cos(a), sa = Math.sin(a);
         const c4 = [[-bw / 2, -bl / 2], [bw / 2, -bl / 2], [bw / 2, bl / 2], [-bw / 2, bl / 2]].map(([u, v]) => [cx + u * ca + v * sa, cz - u * sa + v * ca]); if (c4.concat([[cx, cz]]).some(([u, v]) => roadGap(u, v) < 1.2) || inLake(cx, cz)) continue; D.blds.push({ h, c: (r2() * 6) | 0, t: 0, r: 1 + ((r2() * 6) | 0), p: c4.flat() }); } } } }
+const E = await loadTerrain('elev_' + MAPID + '.bin?v=20261228a', D);
 D.rural = RURAL; D.courses = COURSES; D.lite = matchMedia('(pointer:coarse)').matches;
 setLoad(0.15, '거리를 짓는 중…');
 await new Promise(r => setTimeout(r, 30));
 
 const canvas = $('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
 renderer.autoClear = false; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25; renderer.outputColorSpace = THREE.SRGBColorSpace;
 const COARSE = matchMedia('(pointer:coarse)').matches; let SHADOW = true; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 let PR = Math.min(devicePixelRatio || 1, COARSE ? 1.25 : 1.5);
 renderer.setPixelRatio(PR);
 const scene = new THREE.Scene();
-const cam = new THREE.PerspectiveCamera(68, 1, 0.5, 2400); cam.rotation.order = 'YXZ';
+const cam = new THREE.PerspectiveCamera(68, 1, 0.5, 13000); cam.rotation.order = 'YXZ';
 const bikeScene = new THREE.Scene(); const bikeCam = new THREE.PerspectiveCamera(68, 1, 0.02, 10);
-scene.fog = new THREE.Fog('#cfe3f2', 140, 950);
+scene.fog = new THREE.FogExp2('#cfe3f2', 0.00016);
 
 const hemi = new THREE.HemisphereLight('#dfeaff', '#8a8f78', 0.9); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff3dc', 2.2); scene.add(sun, sun.target);
 sun.castShadow = true; sun.shadow.mapSize.set(COARSE ? 1024 : 2048, COARSE ? 1024 : 2048); { const sc = sun.shadow.camera; const R = COARSE ? 70 : 95; sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = 10; sc.far = 520; } sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
 const bHemi = new THREE.HemisphereLight('#ffffff', '#778', 1.2); const bSun = new THREE.DirectionalLight('#fff', 1.6); bSun.position.set(0.4, 1, 0.5); bikeScene.add(bHemi, bSun);
 const head = new THREE.SpotLight('#fff6d8', 0, 70, 0.5, 0.5, 1.2); head.position.set(0, 0, 0); cam.add(head); head.target.position.set(0, -0.3, -10); cam.add(head.target); scene.add(cam);
-
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#b3bf8f' })); ground.receiveShadow = true;
-ground.position.y = -0.02; scene.add(ground);
-ground.material.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 gW;').replace('#include <begin_vertex>', '#include <begin_vertex>\ngW = (modelMatrix * vec4(position, 1.)).xz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 gW;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat nn = sin(gW.x * .011) * sin(gW.y * .013) * .5 + sin(gW.x * .041 + gW.y * .023) * .3 + sin(gW.x * .13 - gW.y * .09) * .2; diffuseColor.rgb *= vec3(.92 + nn * .12, .95 + nn * .1, .9 + nn * .08);'); };
 
 const skyU = { top: { value: new THREE.Color('#5aa0e6') }, hor: { value: new THREE.Color('#cfe3f2') }, sdir: { value: new THREE.Vector3(0.5, 0.8, 0.35).normalize() }, sunC: { value: new THREE.Color('#fff3dc') }, uT: { value: 0 }, cl: { value: 1 } };
 const sky = new THREE.Mesh(new THREE.SphereGeometry(2000, 32, 16), new THREE.ShaderMaterial({ uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
@@ -76,46 +73,20 @@ if(d.y>0.01){vec2 uv=d.xz/(d.y+.12)*1.4+vec2(uT*.01,0.);float m=fbm(uv*1.6);floa
 gl_FragColor=vec4(c,1.);}` }));
 sky.renderOrder = -10; scene.add(sky);
 
-const hillL = []; let hills = new THREE.Group(); scene.add(hills);
-{ const seg = 480; const hr = (a, k) => Math.sin(a * 3 + k) * .38 + Math.sin(a * 7 + k * 2.3) * .26 + Math.sin(a * 13 + k * .7) * .15 + Math.sin(a * 29 + k * 1.9) * .07 + Math.sin(a * 67 + k * 3.1) * .025;
-  const amp = MAPID === 'hapcheon' ? 430 : MAPID === 'jinju' ? 230 : MAPID === 'gwanggyo' ? 210 : 130;
-  [[1900, 1.0, 1.3, 0.3], [1700, 0.72, 4.1, 0.18], [1500, 0.42, 7.7, 0.08]].forEach(([R, am, k, mixf], li) => {
-    const pos = [], idx = []; for (let r = 0; r <= 1; r++) for (let i = 0; i <= seg; i++) { const a = i / seg * Math.PI * 2; const hh = r ? Math.max(5, (0.42 + hr(a, k)) * amp * am) : -12; pos.push(Math.cos(a) * R, hh, Math.sin(a) * R); }
-    for (let i = 0; i < seg; i++) { const a = i, b = i + 1, c = i + seg + 1, d = i + seg + 2; idx.push(a, b, c, b, d, c); }
-    const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); hg.setIndex(idx);
-    const mt = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { haze: { value: new THREE.Color('#cfe3f2') }, mixf: { value: mixf }, lit: { value: 1 }, sunC: { value: new THREE.Color('#ffffff') } }, vertexShader: 'varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec3 vP;uniform vec3 haze;uniform vec3 sunC;uniform float mixf;uniform float lit;
-float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
-float fb(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n2(p);p=p*2.03+7.1;a*=.5;}return s;}
-void main(){float a=atan(vP.z,vP.x)*1700.;vec2 q=vec2(a,vP.y);float rid=fb(vec2(q.x*.011+fb(q*.006)*2.,q.y*.0045));float tre=fb(q*vec2(.09,.13));
-vec3 c=mix(vec3(.045,.10,.05),vec3(.20,.31,.13),smoothstep(.3,.72,rid));c*=.62+.75*tre;c*=mix(vec3(1.),sunC,.5);float hz=clamp(mixf+(1.-smoothstep(0.,130.,vP.y))*.22,0.,1.);gl_FragColor=vec4(mix(c*lit,haze,hz),1.);
-#include <tonemapping_fragment>
-#include <colorspace_fragment>
-}` });
-    const m = new THREE.Mesh(hg, mt); m.renderOrder = -9 + li; hills.add(m); hillL.push({ mt, mixf }); }); }
-const W = buildWorld(D, scene, p => setLoad(0.15 + p * 0.6));
-W.texGrass.repeat.set(4000, 4000); ground.material.map = W.texGrass; ground.material.needsUpdate = true;
+const W = buildWorld(D, scene, p => setLoad(0.15 + p * 0.6), E);
 setLoad(0.8, '거리를 지키는 중…');
 await new Promise(r => setTimeout(r, 30));
 
 /* ================= satellite ground (V-World WMTS, runtime only, never stored) ================= */
 const VKEY = '2DD9C1E1-C799-4DF0-9B53-A19FE43C1511'; let SAT = localStorage.getItem('atv.sat') !== '0';
 const LAT0 = D.o[0], LON0 = D.o[1]; const KX = 111320 * Math.cos(LAT0 * Math.PI / 180), KZ = 110574;
-const tl = new THREE.TextureLoader(); tl.setCrossOrigin('anonymous'); const satG = new THREE.Group(); scene.add(satG); const satT = new Map(); const maxAn = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-const lon2x = lo => (lo - LON0) * KX, lat2z = la => -(la - LAT0) * KZ; const tx2lon = (x, z) => x / 2 ** z * 360 - 180; const ty2lat = (y, z) => { const n = Math.PI - 2 * Math.PI * y / 2 ** z; return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); };
-const satDet = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#808080'; x.fillRect(0, 0, 256, 256); for (let i = 0; i < 9000; i++) { const v = 128 + (Math.random() - 0.5) * 150; x.fillStyle = 'rgba(' + v + ',' + v + ',' + v + ',.42)'; const r = 0.6 + Math.random() * 2.2, px = Math.random() * 256, py = Math.random() * 256; for (const ox of [0, 256, -256]) x.fillRect(px + ox, py, r, r * (1 + Math.random() * 2)); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAn; return t; })();
-function satShader(s) { s.uniforms.uDet = { value: satDet };
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = position;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform sampler2D uDet;').replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 q = fract(vWp.xz / 512.) * 512.; float d = distance(vWp, cameraPosition); float a = texture2D(uDet, q / 2.).r, b = texture2D(uDet, q / 8. + .37).r, c = texture2D(uDet, q / 32. + .11).r; float k = (a - .5) * 1.1 * smoothstep(40., 4., d) + (b - .5) * 1.2 * smoothstep(140., 15., d) + (c - .5) * .8 * smoothstep(420., 60., d); float g = dot(diffuseColor.rgb, vec3(.3, .59, .11)); diffuseColor.rgb = mix(vec3(g), diffuseColor.rgb, .86) * 1.18 + vec3(.012, .014, .004); diffuseColor.rgb *= 1. + k; }'); }
-function satTile(z, tx, ty, yy) { const k = z + '/' + tx + '/' + ty; if (satT.has(k)) return; const x0 = lon2x(tx2lon(tx, z)), x1 = lon2x(tx2lon(tx + 1, z)), z0 = lat2z(ty2lat(ty, z)), z1 = lat2z(ty2lat(ty + 1, z));
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([x0, yy, z0, x1, yy, z0, x0, yy, z1, x1, yy, z1], 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 0, 0, 1, 0], 2)); geo.setIndex([0, 2, 1, 1, 2, 3]);
-  const mt = new THREE.MeshLambertMaterial({ color: '#ffffff', polygonOffset: true, polygonOffsetFactor: z === 19 ? 1 : z === 18 ? 2 : 3, polygonOffsetUnits: z === 19 ? 2 : z === 18 ? 6 : 12 }); mt.onBeforeCompile = satShader; const m = new THREE.Mesh(geo, mt); m.receiveShadow = true; m.renderOrder = -5; m.visible = false; m.frustumCulled = true; m.userData = { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, z }; satG.add(m); satT.set(k, m);
-  tl.load('https://api.vworld.kr/req/wmts/1.0.0/' + VKEY + '/Satellite/' + z + '/' + ty + '/' + tx + '.jpeg', t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAn; t.generateMipmaps = true; m.material.map = t; m.material.needsUpdate = true; m.visible = SAT; }, undefined, () => { satG.remove(m); geo.dispose(); }); }
-let satTimer = 0;
-function satUpdate() { if (!SAT) return; const lo = LON0 + S.x / KX, la = LAT0 - S.z / KZ;
-  for (const [z, r, yy] of [[16, 3, 0.004], [18, 3, 0.009], [19, COARSE ? 1 : 2, 0.014]]) { const n = 2 ** z; const cx = Math.floor((lo + 180) / 360 * n), cy = Math.floor((1 - Math.log(Math.tan(la * Math.PI / 180) + 1 / Math.cos(la * Math.PI / 180)) / Math.PI) / 2 * n); for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) satTile(z, cx + i, cy + j, yy); }
-  for (const [k, m] of satT) { const d = Math.hypot(m.userData.cx - S.x, m.userData.cz - S.z); if (d > (m.userData.z === 19 ? 260 : m.userData.z === 18 ? 520 : 2600)) { satG.remove(m); m.geometry.dispose(); if (m.material.map) m.material.map.dispose(); m.material.dispose(); satT.delete(k); } } }
-function applySat() { satG.visible = SAT; for (const c of W.root.children) { const L = c.userData && c.userData.L; if (L === 'cover' || L === 'water') c.visible = !SAT; if (L === 'road' || L === 'side') { c.material.opacity = 1; } } for (const m of satT.values()) if (m.material.map) m.visible = SAT; }
+const maxAn = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+const lon2x = lo => (lo - LON0) * KX, lat2z = la => -(la - LAT0) * KZ;
+const GND = new Ground(scene, E, { sat: SAT, coarse: COARSE, an: maxAn, key: VKEY, KX, KZ, lon0: LON0, lat0: LAT0, paint: (x0, z0, w, h) => { // drawn ground when the satellite layer is off or a tile fails
+  const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'), kx = 512 / w, kz = 512 / h; x.fillStyle = MAPID === 'hapcheon' ? '#6d8152' : '#8d9a6c'; x.fillRect(0, 0, 512, 512); for (let i = 0; i < 2600; i++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(40,60,25,.10)' : 'rgba(225,225,170,.08)'; const r = 2 + Math.random() * 12; x.fillRect(Math.random() * 512, Math.random() * 512, r, r); }
+  const vis = g => { if (!g.bx) return true; const m = g.a ? 0 : 300; return g.bx[0] < x0 + w + m && g.bx[2] > x0 - m && g.bx[1] < z0 + h + m && g.bx[3] > z0 - m; }, path = p => { x.beginPath(); for (let i = 0; i < p.length; i += 2) x.lineTo((p[i] - x0) * kx, (p[i + 1] - z0) * kz); };
+  for (const g of D.grn) if (vis(g)) { path(g.p); x.fillStyle = ['#7fa05c', '#4f7a42', '#a7ab72', '#9cb47c'][g.c]; x.fill(); } for (const g of D.wtr) if (vis(g)) { path(g.p); if (g.a) { x.fillStyle = '#3f7396'; x.fill(); } else { x.strokeStyle = '#3f7396'; x.lineWidth = (g.hw ? g.hw * 2 : g.w >= 60 ? 520 : g.w) * kx; x.lineJoin = x.lineCap = 'round'; x.stroke(); } } return c; } });
+let satTimer = 0; function satUpdate() { GND.want(S); W.cull(S.x, S.z); }
 /* ================= spatial index ================= */
 const CELL = 40;
 const segs = []; const sgrid = new Map(); const cellKey = (cx, cz) => cx * 100000 + cz;
@@ -186,15 +157,16 @@ stops.forEach((s, i) => { const v = VIG[s.t]; const e = v[(Math.abs(Math.round(s
 const beamGeo = new THREE.CylinderGeometry(0.7, 0.7, 40, 10, 1, true).translate(0, 20, 0);
 const beamMat = new THREE.MeshBasicMaterial({ color: '#ffd34d', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
 const beams = new THREE.InstancedMesh(beamGeo, beamMat, Math.max(1, stops.length)); beams.frustumCulled = false; scene.add(beams);
-const dummy = new THREE.Object3D();
-function refreshBeams() { stops.forEach((s, i) => { dummy.position.set(s.x, 0, s.z); dummy.scale.setScalar(s.done ? 0.0001 : 1); dummy.updateMatrix(); beams.setMatrixAt(i, dummy.matrix); }); beams.instanceMatrix.needsUpdate = true; }
+const dummy = new THREE.Object3D(); dummy.rotation.order = 'YXZ';
+function refreshBeams() { stops.forEach((s, i) => { dummy.position.set(s.x, s.y ?? (s.y = E.H(s.x, s.z)), s.z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(s.done ? 0.0001 : 1); dummy.updateMatrix(); beams.setMatrixAt(i, dummy.matrix); }); beams.instanceMatrix.needsUpdate = true; }
 refreshBeams();
 const dockGeo = new THREE.BoxGeometry(0.7, 1.4, 0.7).translate(0, 0.7, 0);
 const dockMesh = new THREE.InstancedMesh(dockGeo, new THREE.MeshLambertMaterial({ color: '#2f7be0' }), Math.max(1, docks.length)); dockMesh.frustumCulled = false; scene.add(dockMesh);
-docks.forEach((d, i) => { dummy.position.set(d.x + 1.8, 0, d.z); dummy.scale.setScalar(1); dummy.updateMatrix(); dockMesh.setMatrixAt(i, dummy.matrix); });
+docks.forEach((d, i) => { dummy.position.set(d.x + 1.8, E.H(d.x + 1.8, d.z), d.z); dummy.scale.setScalar(1); dummy.updateMatrix(); dockMesh.setMatrixAt(i, dummy.matrix); });
 const dockBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 50, 10, 1, true).translate(0, 25, 0), new THREE.MeshBasicMaterial({ color: '#4aa3ff', transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })); scene.add(dockBeam);
 
 /* ================= traffic + pedestrians ================= */
+const seat = (o, len) => { const kd = E.kind(o.ri, o.vi, o.t); o.y = E.roadY(o.ri, o.vi, o.t, o.x, o.z) + 0.09; if (len) { const L = o.t, d = 0.02; let g; if (kd) { const p = rd[o.ri].p, l = Math.hypot(p[o.vi * 2 + 2] - p[o.vi * 2], p[o.vi * 2 + 3] - p[o.vi * 2 + 1]) || 1, a = clamp(L - len / l, 0, 1), b = clamp(L + len / l, 0, 1); g = b > a ? (E.roadY(o.ri, o.vi, b, o.x, o.z) - E.roadY(o.ri, o.vi, a, o.x, o.z)) / ((b - a) * l) * o.dir : 0; } else g = (E.H(o.x + o.ux * len, o.z + o.uz * len) - E.H(o.x - o.ux * len, o.z - o.uz * len)) / 2 / len; o.pt = -Math.atan(clamp(g, -0.6, 0.6)); } };
 const CARN = COARSE ? 26 : 48, PEDN = COARSE ? 14 : 30; const HI = COARSE ? 70 : 125; const ENV = makeEnv(renderer); let fleet = null, walkers = null, player = null;
 const DIM = { sedan: [2.35, 0.95], suv: [2.35, 0.97], truck: [2.5, 0.95], bus: [5.5, 1.3] };
 const carType = w => { const r = Math.random(); if (w >= 10.5 && r < 0.1) return 'bus'; if (r < (RURAL ? 0.4 : 0.2)) return 'truck'; return r < 0.62 ? 'sedan' : 'suv'; };
@@ -229,22 +201,24 @@ function mover(o, dt, sp) {
     else break;
   }
   const x0 = p[o.vi * 2], z0 = p[o.vi * 2 + 1], x1 = p[o.vi * 2 + 2], z1 = p[o.vi * 2 + 3]; const len = Math.hypot(x1 - x0, z1 - z0) || 0.001; const ux = (x1 - x0) / len * o.dir, uz = (z1 - z0) / len * o.dir;
-  o.ux = ux; o.uz = uz; const t = clamp(o.s / len, 0, 1); o.cx = x0 + (x1 - x0) * t; o.cz = z0 + (z1 - z0) * t;
+  o.ux = ux; o.uz = uz; const t = clamp(o.s / len, 0, 1); o.t = t; o.cx = x0 + (x1 - x0) * t; o.cz = z0 + (z1 - z0) * t;
 }
 for (let i = 0; i < CARN; i++) { carsS.push({ ri: -1, vi: 0, s: 0, dir: 1, sp: 6 + Math.random() * 5, v: 6, car: true, type: 'sedan', wait: 0, off: 0, x: 1e5, z: 1e5, col: i % 8 }); tmpC.set(W.CARC[i % 8]); carMesh.setColorAt(i, tmpC); }
 for (let i = 0; i < PEDN; i++) { pedsS.push({ ri: -1, vi: 0, s: 0, dir: 1, sp: 1.1 + Math.random() * 0.5, side: Math.random() < 0.5 ? 1 : -1, x: 1e5, z: 1e5, ph: Math.random() * 6 }); tmpC.set(JACK[i % 8]); pedMesh.setColorAt(i, tmpC); }
 
 /* ================= player + bike model ================= */
 const VEHS = {
-  atv: { n: 'ATV', v: 76 / 3.6, vb: 90 / 3.6, c3: 12, c2: 15, a: 8.5, ab: 12, d0: 0.5, d1: 0.006, br: 16, rev: 5, g1: 6.5, g2: 3.6, g3: 2.6, ghb: 0.9, t0: 1.9, t1: 0.05, hgt: 1.45, bump: 1 },
-  bike: { n: '자전거', v: 40 / 3.6, vb: 50 / 3.6, c3: 6.5, c2: 8.5, a: 3.6, ab: 5.5, d0: 0.25, d1: 0.006, br: 8.5, rev: 2.2, g1: 8, g2: 5.5, g3: 4.2, ghb: 2.2, t0: 1.6, t1: 0.11, hgt: 1.62, bump: 0.35 },
-  skate: { n: '스케이트보드', v: 28 / 3.6, vb: 38 / 3.6, c3: 1.8, c2: 2.6, a: 2.6, ab: 4.2, d0: 0.16, d1: 0.008, br: 5.5, rev: 1.7, g1: 7.5, g2: 4.5, g3: 3.4, ghb: 1.6, t0: 1.9, t1: 0.13, hgt: 1.66, bump: 0.6 } };
+  atv: { n: 'ATV', v: 76 / 3.6, vb: 90 / 3.6, c3: 12, c2: 15, a: 8.5, ab: 12, d0: 0.5, d1: 0.006, br: 16, rev: 5, g1: 6.5, g2: 3.6, g3: 2.6, ghb: 0.9, t0: 1.9, t1: 0.05, hgt: 1.45, bump: 1, ku: 2.2, kd: 1.5, dc: 3.5, cr: 3, gm: 0.75 },
+  bike: { n: '자전거', v: 40 / 3.6, vb: 50 / 3.6, c3: 6.5, c2: 8.5, a: 3.6, ab: 5.5, d0: 0.25, d1: 0.006, br: 8.5, rev: 2.2, g1: 8, g2: 5.5, g3: 4.2, ghb: 2.2, t0: 1.6, t1: 0.11, hgt: 1.62, bump: 0.35, ku: 2.05, kd: 1.3, dc: 6, cr: 1.7, gm: 0.32 },
+  skate: { n: '스케이트보드', v: 28 / 3.6, vb: 38 / 3.6, c3: 1.8, c2: 2.6, a: 2.6, ab: 4.2, d0: 0.16, d1: 0.008, br: 5.5, rev: 1.7, g1: 7.5, g2: 4.5, g3: 3.4, ghb: 1.6, t0: 1.9, t1: 0.13, hgt: 1.66, bump: 0.6, ku: 2, kd: 1.4, dc: 5, cr: 1.1, gm: 0.24 } };
 const VORD = ['atv', 'bike', 'skate'];
 let VK2 = QS.get('veh') || localStorage.getItem('atv.veh') || 'atv'; if (!VEHS[VK2]) VK2 = 'atv';
-const S = { veh: VK2, vx: 0, vz: 0, slip: 0, drifting: false, boost: 1, surf: 1, view: VK2 === 'skate' ? 0 : 1, cy: 0, x: 0, z: 0, yaw: 0, v: 0, steer: 0, stand: false, dist: 0, top: 0, time: 0, bump: 0, lookY: 0, lookP: 0, phase: 0 };
+const S = { veh: VK2, vx: 0, vz: 0, slip: 0, drifting: false, boost: 1, surf: 1, view: VK2 === 'skate' ? 0 : 1, cy: 0, x: 0, z: 0, yaw: 0, v: 0, steer: 0, stand: false, dist: 0, top: 0, time: 0, bump: 0, lookY: 0, lookP: 0, phase: 0, y: 0, vy: 0, air: false, grade: 0, pitch: 0, roll: 0, cp: 0 };
+function land() { const n = nearest(S.x, S.z, 3); S.y = n && n.d < 3 ? E.surf(S.x, S.z, E.roadY(segs[n.id][5], segs[n.id][6], n.t, S.x, S.z)) : E.H(S.x, S.z); S.vy = 0; S.air = false; slope(1); S.pitch = Math.atan(S.grade); S.cp = S.pitch; }
+function slope(k) { const a = 1.1, b = 0.65, sx = Math.sin(S.yaw), cz = Math.cos(S.yaw), g = clamp((E.surf(S.x - sx * a, S.z - cz * a, S.y) - E.surf(S.x + sx * a, S.z + cz * a, S.y)) / 2 / a, -1.2, 1.2), r = clamp((E.surf(S.x + cz * b, S.z - sx * b, S.y) - E.surf(S.x - cz * b, S.z + sx * b, S.y)) / 2 / b, -0.8, 0.8); S.grade += (g - S.grade) * k; S.roll += (Math.atan(r) - S.roll) * k; }
 const stLL = D.startLL ? snap(lon2x(D.startLL[1]), lat2z(D.startLL[0]), 40) : null;
 const st0 = stLL && stLL.id >= 0 ? { x: stLL.x, z: stLL.z, t: 'x', n: D.startLL[2], done: true } : stops.find(s => D.start && s.n.includes(D.start)) || stops.find(s => s.t === 'station') || stops.slice().sort((a, b) => (a.x * a.x + a.z * a.z) - (b.x * b.x + b.z * b.z))[0] || { x: 0, z: 0, t: 'x', n: '', done: true };
-{ const sp = snap(st0.x, st0.z, 4); const sg = segs[sp.id]; const fx = sg[2] - sg[0], fz = sg[3] - sg[1]; S.x = sp.x; S.z = sp.z; S.yaw = Math.atan2(-fx, -fz); }
+{ const sp = snap(st0.x, st0.z, 4); const sg = segs[sp.id]; const fx = sg[2] - sg[0], fz = sg[3] - sg[1]; S.x = sp.x; S.z = sp.z; S.yaw = Math.atan2(-fx, -fz); land(); }
 stops.forEach(s => { if (s === st0 || Math.hypot(s.x - st0.x, s.z - st0.z) < 30) { s.done = true; } }); refreshBeams();
 S.startX = S.x; S.startZ = S.z;
 
@@ -252,35 +226,33 @@ const dsp = document.createElement('canvas'); dsp.width = 128; dsp.height = 64; 
 let lastDisp = -1;
 function drawDisp(kmh) { const k = Math.round(kmh); if (k === lastDisp) return; lastDisp = k; dctx.fillStyle = '#0b1a24'; dctx.fillRect(0, 0, 128, 64); dctx.fillStyle = '#7fe3ff'; dctx.font = '700 44px system-ui'; dctx.textAlign = 'center'; dctx.fillText(String(k), 48, 48); dctx.font = '15px system-ui'; dctx.fillText('km/h', 104, 46); dtex.needsUpdate = true; }
 bikeScene.environment = ENV;
-const SKN = 400; const skGeo = new THREE.PlaneGeometry(0.28, 0.9).rotateX(-Math.PI / 2); const skM = new THREE.InstancedMesh(skGeo, new THREE.MeshBasicMaterial({ color: '#111', transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), SKN); skM.frustumCulled = false; scene.add(skM); let skI = 0; const skD = new THREE.Object3D(); skM.count = 0;
-function skid() { for (const sx of S.veh === 'atv' ? [-0.47, 0.47] : [0]) { skD.position.set(S.x + Math.cos(S.yaw) * sx + Math.sin(S.yaw) * -0.85 * -1, 0.06, S.z - Math.sin(S.yaw) * sx + Math.cos(S.yaw) * 0.85); skD.rotation.set(0, Math.atan2(S.vx, S.vz), 0); skD.updateMatrix(); skM.setMatrixAt(skI % SKN, skD.matrix); skI++; } skM.count = Math.min(SKN, skI); skM.instanceMatrix.needsUpdate = true; }
+const SKN = 400; const skGeo = new THREE.PlaneGeometry(0.28, 0.9).rotateX(-Math.PI / 2); const skM = new THREE.InstancedMesh(skGeo, new THREE.MeshBasicMaterial({ color: '#111', transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), SKN); skM.frustumCulled = false; scene.add(skM); let skI = 0; const skD = new THREE.Object3D(); skD.rotation.order = 'YXZ'; skM.count = 0;
+function skid() { for (const sx of S.veh === 'atv' ? [-0.47, 0.47] : [0]) { skD.position.set(S.x + Math.cos(S.yaw) * sx + Math.sin(S.yaw) * 0.85, S.y + 0.15 - S.grade * 0.85, S.z - Math.sin(S.yaw) * sx + Math.cos(S.yaw) * 0.85); skD.rotation.set(-S.pitch, Math.atan2(S.vx, S.vz), 0); skD.updateMatrix(); skM.setMatrixAt(skI % SKN, skD.matrix); skI++; } skM.count = Math.min(SKN, skI); skM.instanceMatrix.needsUpdate = true; }
 /* dust */
 const DN = 60; const dGeo = new THREE.BufferGeometry(); const dPos = new Float32Array(DN * 3); dGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3));
 const dTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 const dPts = new THREE.Points(dGeo, new THREE.PointsMaterial({ color: '#b8a888', size: 2.4, map: dTex, transparent: true, opacity: 0.5, depthWrite: false })); dPts.frustumCulled = false; scene.add(dPts);
 const dLife = new Float32Array(DN); let dI = 0;
-function dust(v) { for (let k = 0; k < 2; k++) { const i = dI++ % DN; dPos[i * 3] = S.x + (Math.random() - 0.5) * 1.2 + Math.sin(S.yaw) * 1.2; dPos[i * 3 + 1] = 0.25; dPos[i * 3 + 2] = S.z + (Math.random() - 0.5) * 1.2 + Math.cos(S.yaw) * 1.2; dLife[i] = 1; } }
-function dustTick(dt) { for (let i = 0; i < DN; i++) { if (dLife[i] > 0) { dLife[i] -= dt * 1.4; dPos[i * 3 + 1] += dt * 1.2; } else dPos[i * 3 + 1] = -50; } dGeo.attributes.position.needsUpdate = true; }
+function dust(v) { for (let k = 0; k < 2; k++) { const i = dI++ % DN; dPos[i * 3] = S.x + (Math.random() - 0.5) * 1.2 + Math.sin(S.yaw) * 1.2; dPos[i * 3 + 1] = S.y + 0.25; dPos[i * 3 + 2] = S.z + (Math.random() - 0.5) * 1.2 + Math.cos(S.yaw) * 1.2; dLife[i] = 1; } }
+function dustTick(dt) { for (let i = 0; i < DN; i++) { if (dLife[i] > 0) { dLife[i] -= dt * 1.4; dPos[i * 3 + 1] += dt * 1.2; } else dPos[i * 3 + 1] = -900; } dGeo.attributes.position.needsUpdate = true; }
 /* ================= time of day ================= */
 const TOD = [
-  { n: '낮', top: '#5aa0e6', hor: '#cfe3f2', sun: '#fff3dc', si: 2.2, hemi: 0.9, night: 0, dir: [0.5, 0.8, 0.35], fog: 950 },
-  { n: '노을', top: '#37508f', hor: '#f0a56e', sun: '#ffb877', si: 1.7, hemi: 0.6, night: 0.35, dir: [-0.9, 0.28, 0.3], fog: 800 },
-  { n: '밤', top: '#060a1a', hor: '#1c2342', sun: '#8ea2ff', si: 0.35, hemi: 0.3, night: 1, dir: [0.3, 0.6, -0.5], fog: 600 },
+  { n: '낮', top: '#5aa0e6', hor: '#cfe3f2', sun: '#fff3dc', si: 2.2, hemi: 0.9, night: 0, dir: [0.5, 0.8, 0.35], fog: 0.00016 },
+  { n: '노을', top: '#37508f', hor: '#f0a56e', sun: '#ffb877', si: 1.7, hemi: 0.6, night: 0.35, dir: [-0.9, 0.28, 0.3], fog: 0.00024 },
+  { n: '밤', top: '#060a1a', hor: '#1c2342', sun: '#8ea2ff', si: 0.35, hemi: 0.3, night: 1, dir: [0.3, 0.6, -0.5], fog: 0.0003 },
 ];
-applySat(); const credit = document.createElement('div'); credit.id = 'vcred'; credit.textContent = '지도: © OpenStreetMap contributors · 위성영상: 브이월드(국토교통부)'; document.body.appendChild(credit);
-let todI = 0; const cur = { top: new THREE.Color(TOD[0].top), hor: new THREE.Color(TOD[0].hor), sun: new THREE.Color(TOD[0].sun), si: 2.2, hemi: 0.9, night: 0, dir: new THREE.Vector3(...TOD[0].dir), fog: 950 };
+const credit = document.createElement('div'); credit.id = 'vcred'; credit.textContent = '지도: © OpenStreetMap contributors · 위성영상: 브이월드(국토교통부) · 고도: Copernicus DEM'; document.body.appendChild(credit);
+let todI = 0; const cur = { top: new THREE.Color(TOD[0].top), hor: new THREE.Color(TOD[0].hor), sun: new THREE.Color(TOD[0].sun), si: 2.2, hemi: 0.9, night: 0, dir: new THREE.Vector3(...TOD[0].dir), fog: 0.00016 };
 const tgt = { top: new THREE.Color(), hor: new THREE.Color(), sun: new THREE.Color(), dir: new THREE.Vector3() };
 function applyTod(dt) {
   const T = TOD[todI]; const k = Math.min(1, dt * 1.5);
   tgt.top.set(T.top); tgt.hor.set(T.hor); tgt.sun.set(T.sun); tgt.dir.set(...T.dir);
   cur.top.lerp(tgt.top, k); cur.hor.lerp(tgt.hor, k); cur.sun.lerp(tgt.sun, k); cur.dir.lerp(tgt.dir, k);
   cur.si = lerp(cur.si, T.si, k); cur.hemi = lerp(cur.hemi, T.hemi, k); cur.night = lerp(cur.night, T.night, k); cur.fog = lerp(cur.fog, T.fog, k);
-  skyU.top.value.copy(cur.top); skyU.hor.value.copy(cur.hor); scene.fog.color.copy(cur.hor); scene.fog.far = cur.fog;
+  skyU.top.value.copy(cur.top); skyU.hor.value.copy(cur.hor); scene.fog.color.copy(cur.hor); scene.fog.density = cur.fog;
   sun.color.copy(cur.sun); sun.intensity = cur.si; hemi.intensity = cur.hemi; hemi.color.copy(cur.hor).lerp(new THREE.Color('#ffffff'), 0.4); W.uNight.value = cur.night; if (fleet && Math.abs((fleet.nv ?? -1) - cur.night) > 0.02) { fleet.nv = cur.night; fleet.night(cur.night); player && player.night(cur.night); bHemi.intensity = 1.2 - cur.night * 0.9; bSun.intensity = 1.6 - cur.night * 1.3; }
-  const sdn = cur.dir.clone().normalize(); const sx = Math.round(S.x / 4) * 4, sz = Math.round(S.z / 4) * 4; sun.position.set(sx + sdn.x * 260, sdn.y * 260 + 20, sz + sdn.z * 260); sun.target.position.set(sx, 0, sz); sun.target.updateMatrixWorld();
+  const sdn = cur.dir.clone().normalize(); const sx = Math.round(S.x / 4) * 4, sz = Math.round(S.z / 4) * 4; const sy = Math.round(S.y / 4) * 4; sun.position.set(sx + sdn.x * 260, sy + sdn.y * 260 + 20, sz + sdn.z * 260); sun.target.position.set(sx, sy, sz); sun.target.updateMatrixWorld();
   skyU.sdir.value.copy(sdn); skyU.sunC.value.copy(cur.sun); skyU.uT.value = S.time + performance.now() / 1000; skyU.cl.value = 1 - cur.night * .85;
-  for (const hl of hillL) { hl.mt.uniforms.haze.value.copy(cur.hor); hl.mt.uniforms.sunC.value.copy(cur.sun); hl.mt.uniforms.lit.value = 1 - cur.night * 0.9; } hills.position.set(S.x, 0, S.z);
-  W.waterMat.normalMap.offset.set(performance.now() * 0.00003, performance.now() * 0.00002); W.waterMat.color.copy(cur.top).lerp(new THREE.Color('#2f6f8f'), 0.55);
   sun.castShadow = SHADOW && cur.night < 0.7;
   head.intensity = cur.night > 0.6 ? 90 * cur.night : 0;
   document.querySelector('meta[name=theme-color]').content = '#' + cur.hor.getHexString();
@@ -306,7 +278,7 @@ let drag = null;
 canvas.addEventListener('pointerdown', e => { audioInit(); if (state === 'intro') { skipIntro(); return; } drag = { x: e.clientX, y: e.clientY, yaw: S.lookY, p: S.lookP }; canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', e => { if (!drag) return; S.lookY = clamp(drag.yaw - (e.clientX - drag.x) * 0.006, -1.9, 1.9); S.lookP = clamp(drag.p - (e.clientY - drag.y) * 0.004, -0.6, 0.6); });
 const endDrag = () => { drag = null; }; canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
-$('bsat').onclick = () => { SAT = !SAT; localStorage.setItem('atv.sat', SAT ? '1' : '0'); $('bsat').textContent = '위성 지면: ' + (SAT ? '켬' : '끔'); applySat(); satUpdate(); };
+$('bsat').onclick = () => { SAT = !SAT; localStorage.setItem('atv.sat', SAT ? '1' : '0'); $('bsat').textContent = '위성 지면: ' + (SAT ? '켬' : '끔'); GND.setSat(SAT, S); };
 $('bsat').textContent = '위성 지면: ' + (SAT ? '켬' : '끔');
 const hold = (id, k) => { const b = $(id); const on = e => { e.preventDefault(); T[k] = true; audioInit(); }, off = e => { e.preventDefault(); T[k] = false; }; b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off); };
 $('ts').addEventListener('pointerup', () => { }); hold('tl', 'l'); hold('tr', 'r'); hold('tp', 'p'); hold('tb', 'b'); hold('trv', 'rv'); hold('rvd', 'rv'); if ($('thb')) hold('thb', 'hb');
@@ -376,7 +348,7 @@ function paintMap(x, ox, oz, s, w, h) {
 }
 paintMap(base.getContext('2d'), BX, BZ, BS, base.width, base.height);
 const mini = document.createElement('canvas'); mini.width = mini.height = 1024; const MS = 0.95, MW = 1024 / MS; let mnx = 1e9, mnz = 1e9;
-const LB = new Labels(NAMES, D.roads, $('hud'), scene, roadGap, COARSE); LB.on = localStorage.getItem('atv.names') !== '0';
+const LB = new Labels(NAMES, D.roads, $('hud'), scene, roadGap, COARSE); LB.on = localStorage.getItem('atv.names') !== '0'; LB.E = E;
 const nameUI = () => { $('bname').textContent = '지명 표시: ' + (LB.on ? '켬' : '끔'); }; nameUI(); const toggleNames = () => { LB.on = !LB.on; localStorage.setItem('atv.names', LB.on ? '1' : '0'); nameUI(); toast('지명 표시 ' + (LB.on ? '켬' : '끔')); }; $('bname').onclick = toggleNames; addEventListener('keydown', e => { if (e.code === 'KeyN' && !e.repeat && state !== 'intro') toggleNames(); });
 const mmc = $('mmc'), mx = mmc.getContext('2d'); const MR = 260;
 function drawMini(dt = 0.016) {
@@ -414,7 +386,7 @@ bmcv.addEventListener('pointerdown', e => { bmcv.setPointerCapture(e.pointerId);
 bmcv.addEventListener('pointermove', e => { const p = bpt.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dz = e.clientY - p[1]; if (bpt.size === 1) { bmv += Math.hypot(dx, dz); bm.x -= dx / bm.s; bm.z -= dz / bm.s; } else { bmv = 99; const o = [...bpt.entries()].find(q => q[0] !== e.pointerId)[1]; const d0 = Math.hypot(p[0] - o[0], p[1] - o[1]), d1 = Math.hypot(e.clientX - o[0], e.clientY - o[1]); const r = bmcv.getBoundingClientRect(); if (d0 > 8) bigZoom(d1 / d0, (e.clientX + o[0]) / 2 - r.left, (e.clientY + o[1]) / 2 - r.top); } p[0] = e.clientX; p[1] = e.clientY; bigQ(); });
 for (const t of ['pointerup', 'pointercancel']) bmcv.addEventListener(t, e => { const had = bpt.delete(e.pointerId); if (t === 'pointercancel' || !had || bpt.size || bmv > 6) return; const r = bmcv.getBoundingClientRect(); const wx = bm.x + (e.clientX - r.left - bmcv.clientWidth / 2) / bm.s, wz = bm.z + (e.clientY - r.top - bmcv.clientHeight / 2) / bm.s; const sp = snap(wx, wz, 12);
   if (sp.id < 0 || sp.dist > 300) { toast('근처에 달릴 수 있는 길이 없어요'); return; }
-  const sg = segs[sp.id]; S.x = sp.x; S.z = sp.z; S.yaw = Math.atan2(-(sg[2] - sg[0]), -(sg[3] - sg[1])); S.cy = S.yaw; S.v = 0; S.vx = 0; S.vz = 0; if (CO) CO.moved = true; setState('ride'); toast(CO ? '이동했어요 (이번 기록은 저장되지 않아요)' : '이동했어요'); });
+  const sg = segs[sp.id]; S.x = sp.x; S.z = sp.z; S.yaw = Math.atan2(-(sg[2] - sg[0]), -(sg[3] - sg[1])); S.cy = S.yaw; S.v = 0; S.vx = 0; S.vz = 0; land(); satUpdate(); GND.tick(250); if (CO) CO.moved = true; setState('ride'); toast(CO ? '이동했어요 (이번 기록은 저장되지 않아요)' : '이동했어요'); });
 
 /* ================= ride loop ================= */
 let dockCool = 0, lastName = 0, curRoad = '', lastNear = 0, shoutCool = 0, tDock = 0, near = null, firstMove = false, standHint = false;
@@ -428,10 +400,11 @@ const DEFD = { jinju: '진주시', misa: '하남시 미사강변도시', gwanggy
 function district() { if (MAPID === 'misa') { if (S.x < -1350) return '서울 강동구 강일동·상일동 일대'; if (S.z > 1000 && S.x > 300) return '하남시 풍산·덕풍 일대'; return DEFD.misa; }
   let b = null, bd = 1e12; for (const l of (D.labels || [])) { const d = (l.x - S.x) ** 2 + (l.z - S.z) ** 2; if (d < bd) { bd = d; b = l; } } return b && bd < 2200 * 2200 ? b.n + ' 일대' : DEFD[MAPID]; }
 
+const pass = (x, z) => { const t = terr(x, z); return t && Math.abs(E.surf(x, z, S.y) - S.y) < 1.7 ? t : 0; }; // a bridge rail, a tunnel wall or a retaining wall stops you
 function tryMove(dx, dz) {
-  const nx = S.x + dx, nz = S.z + dz; const t = terr(nx, nz);
+  const nx = S.x + dx, nz = S.z + dz; const t = pass(nx, nz);
   if (t) { S.x = nx; S.z = nz; return t; }
-  const tx = terr(S.x + dx, S.z), tz = terr(S.x, S.z + dz);
+  const tx = pass(S.x + dx, S.z), tz = pass(S.x, S.z + dz);
   if (tx) { S.x += dx; return -1; } if (tz) { S.z += dz; return -1; }
   return 0;
 }
@@ -444,14 +417,19 @@ function update(dt) {
   const wantBoost = (K.ShiftLeft || K.ShiftRight || S.standLatch) && pedal && S.boost > 0.02; S.stand = !!wantBoost;
   S.boost = clamp(S.boost + (wantBoost ? -0.4 : 0.15) * dt, 0, 1); $('bb').style.width = (S.boost * 100) + '%';
   const V = VEHS[S.veh]; const vtop = wantBoost ? V.vb : V.v; const vmax = vtop * 1.2; const surf = S.surf = terr(S.x, S.z) || 3;
-  const cap = surf === 3 ? V.c3 * (wantBoost ? 1.2 : 1) : surf === 2 ? V.c2 * (wantBoost ? 1.2 : 1) : vtop;
+  const gr = S.air ? 0 : clamp(S.grade, -0.9, 0.9); const cap = (surf === 1 && gr < 0 && S.v > 0 ? 1 + Math.min(0.55, -gr * V.dc) : 1) * (surf === 3 ? V.c3 * (wantBoost ? 1.2 : 1) : surf === 2 ? V.c2 * (wantBoost ? 1.2 : 1) : vtop);
   const fx = -Math.sin(S.yaw), fz = -Math.cos(S.yaw), rx = Math.cos(S.yaw), rz = -Math.sin(S.yaw);
   let f = S.vx * fx + S.vz * fz, lat = S.vx * rx + S.vz * rz;
   if (pedal) f += (wantBoost ? V.ab : V.a) * (1 - clamp(f / vmax, 0, 1)) * dt;
+  // gravity along the road: climbs hold you back, descents push you on
+  let pull = -9.81 * gr / Math.hypot(1, gr) * (gr * (f < -0.1 ? -1 : 1) > 0 ? V.ku : V.kd);
+  if (pedal && gr > 0 && f < V.cr && (surf === 1 || gr < V.gm)) pull = Math.max(pull, -0.86 * (wantBoost ? V.ab : V.a) * (1 - clamp(f / vmax, 0, 1)));
+  f += pull * dt;
   f -= (V.d0 + V.d1 * f * f) * dt * Math.sign(f) * (pedal ? 0.4 : 1);
   if (surf === 3) f -= (S.veh === 'atv' ? 2.2 : 1.6) * dt * Math.sign(f); if (surf === 2) f -= (S.veh === 'atv' ? 0.9 : 0.7) * dt * Math.sign(f);
   if (rvs || brake) { if (f > 0.4) f -= V.br * dt; else if (rvs || K.KeyS || K.ArrowDown) f = Math.max(-V.rev, f - 5 * dt); else f = Math.min(0, f + V.br * dt); }
-  if (f > cap) f -= 9 * dt;
+  if (f > cap) f -= (surf === 1 ? 1.5 + (f - cap) * 0.7 : 9) * dt;
+  if (!pedal && !rvs && Math.abs(f) < 0.35 && (pull < 0 || brake && !K.KeyS && !K.ArrowDown || pull < V.d0 * 1.2)) f = 0; // foot down: no rolling back
   const hb = !!(K.Space || T.hb);
   const grip = hb ? V.ghb : (surf === 1 ? V.g1 : surf === 2 ? V.g2 : V.g3) * (wantBoost && S.veh === 'atv' ? 0.8 : 1);
   lat *= Math.exp(-grip * dt); if (hb) f -= Math.sign(f) * 3 * dt;
@@ -473,6 +451,9 @@ function update(dt) {
     if ((Math.abs(S.slip) > 3.2 || hb && Math.abs(S.v) > 6)) { dust(S.v); skid(); if (!S.drifting) { S.drifting = true; toast('드리프트!', 900); } } else S.drifting = false;
     if (surf !== 1 && Math.abs(S.v) > (S.veh === 'atv' ? 5 : 3)) S.bump = Math.max(S.bump, (0.25 + Math.random() * 0.25) * V.bump);
   }
+  { // stay on the surface, or fall when it drops away
+    const g = E.surf(S.x, S.z, S.y); S.vy -= 14 * dt; const ny = S.y + S.vy * dt; if (ny <= g || ny - g < 0.25 && !S.air) { if (S.air && S.vy < -4) bumpFx(); S.vy = clamp((g - S.y) / dt, -9, 9); S.y = g; S.air = false; } else { S.y = ny; S.air = true; }
+    slope(Math.min(1, dt * 9)); S.pitch += (Math.atan(S.grade) - S.pitch) * Math.min(1, dt * 12); S.cp += (S.pitch - S.cp) * Math.min(1, dt * 3.5); }
   S.top = Math.max(S.top, Math.abs(S.v));
   S.phase += S.v * dt * 1.1; S.bump = Math.max(0, S.bump - dt * 3);
   if (S.v > 0.3 && !firstMove) { firstMove = true; setTimeout(() => { if (!standHint) { standHint = true; if (!COARSE) hint('Shift 부스트 · Space 드리프트 · V 시점 전환', 6000); } }, 6000); }
@@ -486,12 +467,12 @@ function update(dt) {
   for (let i = 0; i < stops.length; i++) { const s = stops[i]; if (!s.done && (s.x - S.x) ** 2 + (s.z - S.z) ** 2 < 26 * 26) { s.done = true; refreshBeams(); const n = stops.filter(q => q.done).length; showStop(s, n); tone(880, 0.25, 0.2); tone(1320, 0.3, 0.18, 'sine', 0.12); } }
   // docks
   const nowT = performance.now(); tDock -= dt;
-  if (tDock <= 0) { tDock = 0.5; near = null; let bd = 1e9; for (const d of docks) { const dd = Math.hypot(d.x - S.x, d.z - S.z); if (dd < bd) { bd = dd; near = d; near.dd = dd; } } if (near && !CO) { dockBeam.position.set(near.x, 0, near.z); $('obj').innerHTML = '<b>정비소 복귀</b> ' + near.n + ' · ' + Math.round(near.dd) + 'm<br>들른 곳 ' + stops.filter(q => q.done).length + ' / ' + stops.length; } }
+  if (tDock <= 0) { tDock = 0.5; near = null; let bd = 1e9; for (const d of docks) { const dd = Math.hypot(d.x - S.x, d.z - S.z); if (dd < bd) { bd = dd; near = d; near.dd = dd; } } if (near && !CO) { dockBeam.position.set(near.x, E.H(near.x, near.z), near.z); $('obj').innerHTML = '<b>정비소 복귀</b> ' + near.n + ' · ' + Math.round(near.dd) + 'm<br>들른 곳 ' + stops.filter(q => q.done).length + ' / ' + stops.length; } }
   if (!CO && near && nowT > dockCool && Math.hypot(near.x - S.x, near.z - S.z) < 9 && S.v < 1.6) {
     state = 'dock'; $('dkt').textContent = near.n + ' 주차 완료'; $('dkp').innerHTML = '달린 거리 <b>' + (S.dist / 1000).toFixed(2) + ' km</b> · 시간 <b>' + Math.floor(S.time / 60) + '분 ' + Math.floor(S.time % 60) + '초</b><br>최고 속도 <b>' + Math.round(S.top * 3.6) + ' km/h</b> · 들른 곳 <b>' + stops.filter(q => q.done).length + ' / ' + stops.length + '</b>'; $('dock').classList.add('on'); tone(660, 0.2, 0.2); tone(990, 0.3, 0.2, 'sine', 0.15);
   }
   lastName -= dt; if (lastName <= 0) { lastName = 0.35; updateStreet(); }
-  $('spv').textContent = Math.round(Math.abs(S.v) * 3.6); { const r = S.v < -0.25; if (r !== S.rvOn) { S.rvOn = r; $('spu').textContent = r ? 'km/h 후진' : 'km/h'; $('trv').classList.toggle('act', r); $('rvd').classList.toggle('act', r); } }
+  $('spv').textContent = Math.round(Math.abs(S.v) * 3.6); { const p = Math.round(S.cp * 100), q = (p > 1 ? '▲ 오르막 ' + p + '%' : p < -1 ? '▼ 내리막 ' + -p + '%' : '평지') + ' · 해발 ' + Math.round(S.y) + 'm'; if (q !== S.gt) { S.gt = q; const e = $('gr'); e.textContent = q; e.className = p > 1 ? 'up' : p < -1 ? 'dn' : ''; } } { const r = S.v < -0.25; if (r !== S.rvOn) { S.rvOn = r; $('spu').textContent = r ? 'km/h 후진' : 'km/h'; $('trv').classList.toggle('act', r); $('rvd').classList.toggle('act', r); } }
 }
 function bumpFx() { if (S.bump < 0.3) { S.bump = 1; thump(); if (navigator.vibrate) navigator.vibrate(40); } }
 
@@ -502,25 +483,25 @@ function parkedNear(dt) { // swap the simple parked cars around the player for t
   const cx = Math.floor(S.x / TS), cz = Math.floor(S.z / TS);
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const q = W.lowCars.get((cx + i) + ',' + (cz + j)); if (!q) continue; q.arr.forEach((t, n) => { const d = (t[0] - S.x) ** 2 + (t[1] - S.z) ** 2; if (d < R * R) nearPk.push([d, t, q, n]); }); }
   nearPk.sort((a, b) => a[0] - b[0]); nearPk.length = Math.min(nearPk.length, COARSE ? 14 : 34); const dirty = new Set();
-  for (const p of nearPk) { now.set(p[1], p); if (!hidPk.has(p[1])) { dummy.position.set(0, -60, 0); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(0.001); dummy.updateMatrix(); p[2].im.setMatrixAt(p[3], dummy.matrix); dirty.add(p[2].im); } }
-  for (const [t, p] of hidPk) if (!now.has(t)) { dummy.position.set(t[0], 0, t[1]); dummy.rotation.set(0, t[2], 0); dummy.scale.setScalar(1); dummy.updateMatrix(); p[2].im.setMatrixAt(p[3], dummy.matrix); dirty.add(p[2].im); }
+  for (const p of nearPk) { now.set(p[1], p); if (!hidPk.has(p[1])) { dummy.position.set(0, -900, 0); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(0.001); dummy.updateMatrix(); p[2].im.setMatrixAt(p[3], dummy.matrix); dirty.add(p[2].im); } }
+  for (const [t, p] of hidPk) if (!now.has(t)) { dummy.position.set(t[0], t[4], t[1]); dummy.rotation.set(t[5], t[2], 0); dummy.scale.setScalar(1); dummy.updateMatrix(); p[2].im.setMatrixAt(p[3], dummy.matrix); dirty.add(p[2].im); }
   hidPk.clear(); for (const [t, p] of now) hidPk.set(t, p); for (const im of dirty) im.instanceMatrix.needsUpdate = true;
 }
 function moveTraffic(dt) {
-  parkedNear(dt); if (fleet) { fleet.begin(); for (const p of nearPk) { const t = p[1]; fleet.add(RURAL && t[3] % 3 === 0 ? 'truck' : t[3] % 2 ? 'suv' : 'sedan', t[0], t[1], t[2], W.CARC[t[3]]); } }
+  parkedNear(dt); if (fleet) { fleet.begin(); for (const p of nearPk) { const t = p[1]; fleet.add(RURAL && t[3] % 3 === 0 ? 'truck' : t[3] % 2 ? 'suv' : 'sedan', t[0], t[1], t[2], W.CARC[t[3]], t[4], t[5]); } }
   const vx0 = -Math.sin(S.yaw + S.lookY), vz0 = -Math.cos(S.yaw + S.lookY);
   for (let i = 0; i < CARN; i++) {
     const c = carsS[i]; const far = (c.x - S.x) ** 2 + (c.z - S.z) ** 2 > 420 * 420;
     if (c.ri < 0 || far) { if (place(c, null, null, S.x, S.z, 330, 1, 4, 6)) { c.sp = 7 + Math.random() * 6; c.type = carType(rd[c.ri].w); mover(c, 0, 0); c.x = c.cx; c.z = c.cz; c.yaw = Math.atan2(c.ux, c.uz); c.v = c.sp; if (Math.hypot(c.x - S.x, c.z - S.z) < 40) { c.ri = -1; c.x = 1e5; } } }
-    if (c.ri < 0) { dummy.position.set(0, -50, 0); dummy.scale.setScalar(0.001); dummy.updateMatrix(); carMesh.setMatrixAt(i, dummy.matrix); continue; }
+    if (c.ri < 0) { dummy.position.set(0, -900, 0); dummy.scale.setScalar(0.001); dummy.updateMatrix(); carMesh.setMatrixAt(i, dummy.matrix); continue; }
     const [hl, hw] = DIM[c.type]; let want = c.sp; const rx = S.x - c.x, rz = S.z - c.z, al = rx * c.ux + rz * c.uz, sd = Math.abs(-rx * c.uz + rz * c.ux);
-    if (state !== 'intro' && al > 0 && al < hl + 5 + c.v * 1.1 && sd < hw + 0.9) { want = 0; c.wait += dt; if (c.wait > 3.5) { c.wait = -5; tone(420, 0.25, 0.12, 'square'); tone(520, 0.25, 0.1, 'square'); } } else c.wait = Math.max(0, c.wait - dt);
+    if (state !== 'intro' && Math.abs((c.y ?? S.y) - S.y) < 4 && al > 0 && al < hl + 5 + c.v * 1.1 && sd < hw + 0.9) { want = 0; c.wait += dt; if (c.wait > 3.5) { c.wait = -5; tone(420, 0.25, 0.12, 'square'); tone(520, 0.25, 0.1, 'square'); } } else c.wait = Math.max(0, c.wait - dt);
     for (let j = 0; j < i; j++) { const o = carsS[j]; if (o.ri < 0) continue; const ox = o.x - c.x, oz = o.z - c.z; if (Math.abs(ox) > 26 || Math.abs(oz) > 26) continue; const a2 = ox * c.ux + oz * c.uz; if (a2 > 0 && a2 < hl + DIM[o.type][0] + 2.5 + c.v * 0.6 && Math.abs(-ox * c.uz + oz * c.ux) < 1.9) want = Math.min(want, o.v * 0.7); }
     c.v += clamp(want - c.v, -9 * dt, 3 * dt);
     mover(c, dt, c.v); const off = Math.min(rd[c.ri].w / 4, 3.2); const tx = c.cx + (-c.uz) * off, tz = c.cz + (c.ux) * off; const jump = (tx - c.x) ** 2 + (tz - c.z) ** 2 > 64, k = jump ? 1 : Math.min(1, dt * 7); c.x += (tx - c.x) * k; c.z += (tz - c.z) * k; c.yaw = angTo(c.yaw ?? 0, Math.atan2(c.ux, c.uz), jump ? 1 : Math.min(1, dt * 5));
-    const d2 = (c.x - S.x) ** 2 + (c.z - S.z) ** 2; let hi = false; if (fleet && d2 < HI * HI) hi = (d2 > 400 && (c.x - S.x) * vx0 + (c.z - S.z) * vz0 < -12) || fleet.add(c.type, c.x, c.z, c.yaw, W.CARC[c.col]);
-    if (hi) { dummy.position.set(0, -50, 0); dummy.scale.setScalar(0.001); } else { dummy.position.set(c.x, 0, c.z); dummy.scale.set(c.type === 'bus' ? 1.35 : 1, c.type === 'bus' ? 1.8 : 1, c.type === 'bus' ? 2.4 : 1); } dummy.rotation.set(0, c.yaw, 0); dummy.updateMatrix(); carMesh.setMatrixAt(i, dummy.matrix);
-    if (state === 'ride' && d2 < 60) { const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), px = S.x - c.x, pz = S.z - c.z, la = px * sy + pz * cy, ls = px * cy - pz * sy; const ex = hl + 0.6 - Math.abs(la), ey = hw + 0.45 - Math.abs(ls);
+    seat(c, DIM[c.type][0] * 0.6); const d2 = (c.x - S.x) ** 2 + (c.z - S.z) ** 2; let hi = false; if (fleet && d2 < HI * HI) hi = (d2 > 400 && (c.x - S.x) * vx0 + (c.z - S.z) * vz0 < -12) || fleet.add(c.type, c.x, c.z, c.yaw, W.CARC[c.col], c.y, c.pt);
+    if (hi) { dummy.position.set(0, -900, 0); dummy.scale.setScalar(0.001); } else { dummy.position.set(c.x, c.y, c.z); dummy.scale.set(c.type === 'bus' ? 1.35 : 1, c.type === 'bus' ? 1.8 : 1, c.type === 'bus' ? 2.4 : 1); } dummy.rotation.set(c.pt, c.yaw, 0); dummy.updateMatrix(); carMesh.setMatrixAt(i, dummy.matrix);
+    if (state === 'ride' && d2 < 60 && Math.abs(c.y - S.y) < 4) { const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), px = S.x - c.x, pz = S.z - c.z, la = px * sy + pz * cy, ls = px * cy - pz * sy; const ex = hl + 0.6 - Math.abs(la), ey = hw + 0.45 - Math.abs(ls);
       if (ex > 0 && ey > 0) { const hit = Math.hypot(S.vx, S.vz) + c.v > 2; if (ey < ex) { const q = Math.sign(ls || 1) * ey; tryMove(cy * q, -sy * q); } else { const q = Math.sign(la || 1) * ex; tryMove(sy * q, cy * q); } S.vx *= 0.3; S.vz *= 0.3; c.v *= 0.2; if (hit) { bumpFx(); if (shoutCool <= 0) { shoutCool = 3; shout(pick(['빵빵!', '위험해요!', '어이쿠!'])); } } } }
   }
   if (fleet) fleet.end(); carMesh.instanceMatrix.needsUpdate = true; if (carMesh.instanceColor) carMesh.instanceColor.needsUpdate = true;
@@ -529,10 +510,10 @@ function moveTraffic(dt) {
   for (let i = 0; i < PEDN; i++) {
     const p = pedsS[i]; const far = (p.x - S.x) ** 2 + (p.z - S.z) ** 2 > 190 * 190;
     if (p.ri < 0 || far) { if (place(p, null, null, S.x, S.z, 150, 2, 6, 2)) { mover(p, 0, 0); p.x = p.cx; p.z = p.cz; p.yaw = Math.atan2(p.ux, p.uz); if (Math.hypot(p.x - S.x, p.z - S.z) < 18 && state === 'ride' && p.seen) { p.ri = -1; p.x = 1e5; } p.seen = true; } }
-    if (p.ri < 0) { dummy.position.set(0, -50, 0); dummy.scale.setScalar(0.001); dummy.updateMatrix(); pedMesh.setMatrixAt(i, dummy.matrix); walkers && walkers.hide(i); continue; }
+    if (p.ri < 0) { dummy.position.set(0, -900, 0); dummy.scale.setScalar(0.001); dummy.updateMatrix(); pedMesh.setMatrixAt(i, dummy.matrix); walkers && walkers.hide(i); continue; }
     mover(p, dt, p.sp); const off = (rd[p.ri].k >= 6 ? 0.5 : rd[p.ri].w / 2 + 1.5) * p.side * p.dir; const tx = p.cx + (-p.uz) * off, tz = p.cz + (p.ux) * off; const jump = (tx - p.x) ** 2 + (tz - p.z) ** 2 > 36, k = jump ? 1 : Math.min(1, dt * 5); p.x += (tx - p.x) * k; p.z += (tz - p.z) * k; p.yaw = angTo(p.yaw, Math.atan2(p.ux, p.uz), Math.min(1, dt * 4));
-    const d2 = (p.x - S.x) ** 2 + (p.z - S.z) ** 2;
-    if (walkers) { walkers.set(i, p.x, p.z, p.yaw, p.sp, dt, Math.sqrt(d2)); dummy.position.set(0, -50, 0); dummy.scale.setScalar(0.001); } else { p.ph += dt * 6; dummy.position.set(p.x, Math.abs(Math.sin(p.ph)) * 0.04, p.z); dummy.scale.setScalar(1); }
+    seat(p, 0); const d2 = (p.x - S.x) ** 2 + (p.z - S.z) ** 2;
+    if (walkers) { walkers.set(i, p.x, p.z, p.yaw, p.sp, dt, Math.sqrt(d2), p.y); dummy.position.set(0, -900, 0); dummy.scale.setScalar(0.001); } else { p.ph += dt * 6; dummy.position.set(p.x, p.y + Math.abs(Math.sin(p.ph)) * 0.04, p.z); dummy.scale.setScalar(1); }
     dummy.rotation.set(0, p.yaw, 0); dummy.updateMatrix(); pedMesh.setMatrixAt(i, dummy.matrix);
     if (state === 'ride' && d2 < 3.2 * 3.2 && S.v > 2 && shoutCool <= 0) { shoutCool = 4; shout(pick(SHOUTS)); }
   }
@@ -546,36 +527,36 @@ const cpBeam = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 70, 20, 1, true).
 const mmss = t => Math.floor(t / 60) + '분 ' + String(Math.floor(t % 60)).padStart(2, '0') + '초'; const km = m => m >= 1000 ? (m / 1000).toFixed(1) + 'km' : Math.round(m) + 'm';
 for (const c of COURSES) { c.cum = [0]; for (let i = 1; i < c.p.length / 2; i++) c.cum.push(c.cum[i - 1] + Math.hypot(c.p[i * 2] - c.p[i * 2 - 2], c.p[i * 2 + 1] - c.p[i * 2 - 1])); }
 const atS = (c, s) => { let a = 0, b = c.cum.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (c.cum[m] <= s) a = m; else b = m; } const l = c.cum[b] - c.cum[a] || 1, t = clamp((s - c.cum[a]) / l, 0, 1), x0 = c.p[a * 2], z0 = c.p[a * 2 + 1], dx = c.p[b * 2] - x0, dz = c.p[b * 2 + 1] - z0; return [x0 + dx * t, z0 + dz * t, Math.atan2(dx, dz)]; };
-const bestKey = (i) => 'atv.best.' + MAPID + '.' + i + '.' + S.veh;
+const bestKey = (i) => 'atv.best2.' + MAPID + '.' + i + '.' + S.veh;
 function startCourse(i, move = true) {
   const c = COURSES[i]; if (!c) { CO = null; guide.count = 0; cpBeam.visible = false; crUI(); return; }
-  CO = { i, c, next: 1, t: 0, s: 0, rem: 0, off: 0, tk: 0 }; if (move) { const q = atS(c, 1), q2 = atS(c, 9); S.x = q[0]; S.z = q[1]; S.yaw = Math.atan2(-(q2[0] - q[0]), -(q2[1] - q[1])); S.cy = S.yaw; S.v = S.vx = S.vz = 0; S.boost = 1; for (const k of [...carsS, ...pedsS]) { k.ri = -1; k.x = 1e5; } } courseTick(0); crUI();
+  CO = { i, c, next: 1, t: 0, s: 0, rem: 0, off: 0, tk: 0 }; if (move) { const q = atS(c, 1), q2 = atS(c, 9); S.x = q[0]; S.z = q[1]; S.yaw = Math.atan2(-(q2[0] - q[0]), -(q2[1] - q[1])); S.cy = S.yaw; S.v = S.vx = S.vz = 0; S.boost = 1; land(); satUpdate(); GND.tick(250); for (const k of [...carsS, ...pedsS]) { k.ri = -1; k.x = 1e5; } } courseTick(0); crUI();
 }
 function courseTick(dt) {
   if (!CO) return; const c = CO.c, cp = c.c[CO.next], a = c.c[CO.next - 1].i, b = cp.i; CO.t += dt; CO.tk -= dt; if (CO.tk > 0) return; CO.tk = 0.2;
   let best = 1e18; for (let i = a; i < b; i++) { const q = distSeg(S.x, S.z, [c.p[i * 2], c.p[i * 2 + 1], c.p[i * 2 + 2], c.p[i * 2 + 3]]); const w = q[0] + (Math.abs(c.cum[i] - CO.s) > 400 ? 6 : 0); if (w < best) { best = w; CO.s = c.cum[i] + q[3] * (c.cum[i + 1] - c.cum[i]); CO.off = q[0]; } }
-  CO.rem = c.cum[b] - CO.s; cpBeam.visible = true; cpBeam.position.set(cp.x, 0, cp.z);
-  let n = 0; dummy.scale.setScalar(1); const e = c.cum[c.cum.length - 1]; for (let s = Math.ceil((CO.s + 7) / 9) * 9; n < GN && s < e; s += 9) { const q = atS(c, s); dummy.position.set(q[0], 0.14, q[1]); dummy.rotation.set(0, q[2], 0); dummy.updateMatrix(); guide.setMatrixAt(n++, dummy.matrix); } guide.count = n; guide.instanceMatrix.needsUpdate = true;
+  CO.rem = c.cum[b] - CO.s; cpBeam.visible = true; cpBeam.position.set(cp.x, E.H(cp.x, cp.z), cp.z);
+  let n = 0; dummy.scale.setScalar(1); const e = c.cum[c.cum.length - 1]; let gy = S.y; for (let s = Math.ceil((CO.s + 7) / 9) * 9; n < GN && s < e; s += 9) { const q = atS(c, s); const w = Math.sin(q[2]), v = Math.cos(q[2]), g1 = E.surf(q[0] + w, q[1] + v, gy), g0 = E.surf(q[0] - w, q[1] - v, gy); gy = (g0 + g1) / 2; dummy.position.set(q[0], gy + 0.2, q[1]); dummy.rotation.set(-Math.atan((g1 - g0) / 2), q[2], 0); dummy.updateMatrix(); guide.setMatrixAt(n++, dummy.matrix); } guide.count = n; guide.instanceMatrix.needsUpdate = true;
   $('obj').innerHTML = '<b>다음 ' + cp.n + '</b> · ' + km(CO.rem + (CO.off > 40 ? CO.off : 0)) + '<br>' + c.n + ' ' + (CO.next) + ' / ' + (c.c.length - 1) + ' · ' + mmss(CO.t);
   if (Math.hypot(cp.x - S.x, cp.z - S.z) < 24 || (CO.rem < 12 && CO.off < 20)) {
     if (CO.next < c.c.length - 1) { CO.next++; CO.tk = 0; S.boost = 1; toast(cp.n + ' 도착! 다음은 ' + c.c[CO.next].n, 3200); tone(660, 0.18, 0.2); tone(880, 0.18, 0.2, 'sine', 0.12); tone(1100, 0.3, 0.2, 'sine', 0.24); }
     else { const k = bestKey(CO.i), pb = +localStorage.getItem(k) || 0, rec = !CO.moved && (!pb || CO.t < pb); if (rec) localStorage.setItem(k, CO.t.toFixed(1)); state = 'dock'; $('dkt').textContent = c.n + ' 완주!'; $('dkp').innerHTML = VEHS[S.veh].n + ' · ' + km(c.len) + '<br>기록 <b>' + mmss(CO.t) + '</b>' + (rec ? ' <b>최고 기록!</b>' : CO.moved ? ' · 지도로 이동해서 기록 제외' : ' · 최고 ' + mmss(pb)) + '<br>최고 속도 <b>' + Math.round(S.top * 3.6) + ' km/h</b>'; $('dock').classList.add('on'); tone(660, 0.2, 0.2); tone(990, 0.4, 0.2, 'sine', 0.15); startCourse(-1); }
   }
 }
-function crUI() { const el = $('crsel'); el.innerHTML = ''; [...COURSES, null].forEach((c, i) => { const b = document.createElement('button'); const t = document.createElement('b'), s = document.createElement('small'); t.textContent = c ? c.n : '자유 주행'; const pb = c && +localStorage.getItem(bestKey(i)); s.textContent = c ? c.c.map(q => q.n).join(' → ') + ' · ' + km(c.len) + (pb ? ' · 최고 ' + mmss(pb) : '') : '정해진 길 없이 마음대로 달리기'; b.append(t, s); if (c ? CO && CO.i === i : !CO) b.classList.add('on'); b.onclick = () => { if (c) { startCourse(i); setState('ride'); toast(c.n + ' 출발! ' + c.c[0].n); } else { startCourse(-1); setState('ride'); toast('자유 주행'); } }; el.appendChild(b); }); }
+function crUI() { const el = $('crsel'); el.innerHTML = ''; [...COURSES, null].forEach((c, i) => { const b = document.createElement('button'); const t = document.createElement('b'), s = document.createElement('small'); t.textContent = c ? c.n : '자유 주행'; const pb = c && +localStorage.getItem(bestKey(i)); s.textContent = c ? c.c.map(q => q.n).join(' → ') + ' · ' + km(c.len) + (c.up ? ' · 오르막 ' + c.up + 'm' : '') + (pb ? ' · 최고 ' + mmss(pb) : '') : '정해진 길 없이 마음대로 달리기'; b.append(t, s); if (c ? CO && CO.i === i : !CO) b.classList.add('on'); b.onclick = () => { if (c) { startCourse(i); setState('ride'); toast(c.n + ' 출발! ' + c.c[0].n); } else { startCourse(-1); setState('ride'); toast('자유 주행'); } }; el.appendChild(b); }); }
 
 /* ================= camera + intro ================= */
 const gp = new THREE.Vector3(), gq = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ');
 function gamePose() {
   const bob = Math.sin(S.phase * 2.2) * 0.012 * clamp(S.v / 3, 0, 1) * (S.stand ? 2.2 : 1); const sway = Math.sin(S.phase * 1.1) * 0.012 * clamp(S.v / 3, 0, 1);
-  const hgt = VEHS[S.veh].hgt + (S.stand ? 0.1 : 0) + bob - S.bump * 0.05; gp.set(S.x + Math.cos(S.yaw) * sway, hgt, S.z - Math.sin(S.yaw) * sway);
-  if (S.view === 0 && state !== 'intro') { const a = S.cy + S.lookY; const q = S.veh === 'atv' ? [5, 2.55] : S.veh === 'bike' ? [4.3, 2.25] : [4, 2.2]; gp.set(S.x + Math.sin(a) * q[0], q[1] - S.lookP * 2, S.z + Math.cos(a) * q[0]); eu.set(-0.2 + S.lookP * 0.6, a, 0); gq.setFromEuler(eu); return; }
-  eu.set(S.lookP - S.bump * 0.03, S.yaw + S.lookY, -S.steer * clamp(S.v / 8, 0, 1) * 0.07 + sway * 0.3); gq.setFromEuler(eu);
+  const hgt = VEHS[S.veh].hgt + (S.stand ? 0.1 : 0) + bob - S.bump * 0.05; gp.set(S.x + Math.cos(S.yaw) * sway, S.y + 0.05 + hgt, S.z - Math.sin(S.yaw) * sway);
+  if (S.view === 0 && state !== 'intro') { const a = S.cy + S.lookY; const q = S.veh === 'atv' ? [5, 2.55] : S.veh === 'bike' ? [4.3, 2.25] : [4, 2.2]; const px = S.x + Math.sin(a) * q[0], pz = S.z + Math.cos(a) * q[0], cl = S.cp * Math.cos(a - S.yaw); gp.set(px, Math.max(S.y + q[1] - S.lookP * 2 - Math.tan(cl) * q[0] * 0.85, E.surf(px, pz, S.y) + 1), pz); eu.set(-0.2 + S.lookP * 0.6 + cl * 0.72, a, 0); gq.setFromEuler(eu); return; }
+  eu.set(S.lookP - S.bump * 0.03 + S.cp * 0.72 * Math.cos(S.lookY), S.yaw + S.lookY, -S.steer * clamp(S.v / 8, 0, 1) * 0.07 + sway * 0.3 + S.roll * 0.5); gq.setFromEuler(eu);
 }
 const introA = new THREE.Vector3(), introQ = new THREE.Quaternion(), mtx = new THREE.Matrix4(); let introT = 0; const INTRO = 9;
 function startIntro() {
   gamePose(); const fwd = new THREE.Vector3(-Math.sin(S.yaw), 0, -Math.cos(S.yaw));
-  introA.set(S.x - fwd.x * 260 + 90, 250, S.z - fwd.z * 260 - 120); mtx.lookAt(introA, new THREE.Vector3(S.x + fwd.x * 120, 0, S.z + fwd.z * 120), new THREE.Vector3(0, 1, 0)); introQ.setFromRotationMatrix(mtx);
+  introA.set(S.x - fwd.x * 260 + 90, 0, S.z - fwd.z * 260 - 120); introA.y = Math.max(S.y + 250, E.H(introA.x, introA.z) + 120); mtx.lookAt(introA, new THREE.Vector3(S.x + fwd.x * 120, S.y, S.z + fwd.z * 120), new THREE.Vector3(0, 1, 0)); introQ.setFromRotationMatrix(mtx);
   state = 'intro'; introT = 0; $('intro').classList.add('on'); $('load').style.opacity = 0; setTimeout(() => $('load').style.display = 'none', 600);
 }
 function skipIntro() { if (state !== 'intro') return; introT = INTRO; }
@@ -588,7 +569,7 @@ function frame(now) {
   fpsAcc += dt; fpsN++; if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; if (fps < 24 && SHADOW && PR <= 0.9) { SHADOW = false; toast('성능을 위해 그림자를 껐어요'); } if (fps < 28 && PR > 0.7) { PR = Math.max(0.7, PR - 0.2); renderer.setPixelRatio(PR); resize(); } else if (fps > 58 && PR < Math.min(devicePixelRatio || 1, 1.5) - 0.05 && ++adapt > 2) { PR = Math.min(Math.min(devicePixelRatio || 1, 1.5), PR + 0.1); renderer.setPixelRatio(PR); resize(); adapt = 0; } }
   if (state === 'ride') update(dt); else if (ride) { ride.hush(); windG.gain.setTargetAtTime(0, AC.currentTime, 0.1); if (eng) eng.gn.gain.setTargetAtTime(0, AC.currentTime, 0.1); }
   else if (state === 'intro') { introT += dt; moveTraffic(dt); if (introT >= INTRO) endIntro(); }
-  applyTod(dt); satTimer -= dt; if (satTimer <= 0) { satTimer = 0.6; satUpdate(); }
+  applyTod(dt); satTimer -= dt; if (satTimer <= 0) { satTimer = 0.6; satUpdate(); } GND.tick(COARSE ? 4 : 6);
   gamePose();
   if (state === 'intro') { const t = ease(clamp(introT / INTRO, 0, 1)); cam.position.lerpVectors(introA, gp, t); cam.quaternion.slerpQuaternions(introQ, gq, t); $('intro').style.opacity = String(1 - clamp((introT - 5.5) / 2, 0, 1)); }
   else { cam.position.copy(gp); cam.quaternion.copy(gq); }
@@ -623,6 +604,6 @@ const mt0 = performance.now(); let MG = null; modelsP.then(m => { MG = m; }); wh
 const wireModels = G => { const cars = {}; for (const k of ['sedan', 'suv', 'truck', 'bus']) if (G[k]) cars[k] = G[k]; if (cars.sedan && cars.suv && cars.truck && cars.bus) fleet = new Fleet(scene, cars, ENV, 60); const pl = []; for (let i = 0; i < 8; i++) if (G['ped' + i]) pl.push({ g: G['ped' + i], i }); if (pl.length) walkers = new Walkers(scene, pl, PEDN); player = new Player(scene, bikeScene, G, ENV, dtex); };
 if (MG) wireModels(MG); else modelsP.then(wireModels);
 { const q = QS.get('course'); startCourse(q === 'free' ? -1 : clamp(parseInt(q || '0', 10) || 0, 0, COURSES.length - 1)); }
-setLoad(1, '출발 준비 완료'); window.__misa = { LB, startCourse, get CO() { return CO; }, get state() { return state; }, K, cam, scene, bikeScene, carsS, pedsS, COURSES, get player() { return player; }, get fleet() { return fleet; }, blocked, S, stops, docks, segs, terr, setState, W, renderer, D };
+setLoad(1, '출발 준비 완료'); window.__misa = { E, GND, land, step: update, LB, startCourse, get CO() { return CO; }, get state() { return state; }, K, cam, scene, bikeScene, carsS, pedsS, COURSES, get player() { return player; }, get fleet() { return fleet; }, blocked, S, stops, docks, segs, terr, setState, W, renderer, D };
 await new Promise(r => setTimeout(r, 200));
-refreshBeams(); startIntro(); requestAnimationFrame(frame);
+refreshBeams(); satUpdate(); GND.tick(3000); startIntro(); requestAnimationFrame(frame);

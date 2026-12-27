@@ -44,7 +44,7 @@ export class Labels {
   }
   stamp(x, k) { if (!this.on) return; x.textAlign = 'center'; x.textBaseline = 'middle'; for (const p of this.pool) { if (!p.it || !p.xy) continue; const f = (p.it.r <= 1 ? 16 : 13) * k; x.font = '700 ' + f + 'px ' + FONT; const w = x.measureText(p.it.n).width + 22 * k, h = f * 1.75, a = p.xy[0] * k, b = p.xy[1] * k + h / 2; x.fillStyle = 'rgba(13,17,23,.74)'; x.beginPath(); x.roundRect(a - w / 2, b - h / 2, w, h, h / 2); x.fill(); x.fillStyle = '#fff'; x.fillText(p.it.n, a, b); } }
   proj(n, S, cam, w, h) {
-    const d = Math.hypot(n.x - S.x, n.z - S.z); const y = n.k === 'peak' ? 60 + d * 0.06 : n.k === 'area' ? 22 + d * 0.045 : 7 + d * 0.03; const v = this.v.set(n.x, y, n.z).project(cam); if (v.z > 1 || v.z < -1 || Math.abs(v.x) > 1.02) return null;
+    const d = Math.hypot(n.x - S.x, n.z - S.z); if (n.y === undefined) n.y = this.E ? this.E.H(n.x, n.z) : 0; const y = n.y + (n.k === 'peak' ? 14 + d * 0.02 : n.k === 'area' ? 22 + d * 0.045 : 7 + d * 0.03); const v = this.v.set(n.x, y, n.z).project(cam); if (v.z > 1 || v.z < -1 || Math.abs(v.x) > 1.02) return null;
     return [(v.x + 1) / 2 * w, Math.max(h * 0.13, Math.min(h * 0.62, (1 - v.y) / 2 * h)), d];
   }
   pick(S, cam, w, h) {
@@ -59,7 +59,7 @@ export class Labels {
   placeSigns(S) {
     const a = this.near(this.sg, S.x, S.z, 190).sort((p, q) => p[0] - q[0]).slice(0, this.signs.length).map(e => e[1]); const want = new Set(a); const free = [];
     for (const s of this.signs) { if (s.id && want.has(s.id)) want.delete(s.id); else { s.id = null; s.g.visible = false; free.push(s); } }
-    for (const n of want) { const s = free.pop(); if (!s) break; const t = this.signTex(n.n); s.id = n; s.mt.map = t.m; s.mt.emissiveMap = t.m; s.mt.needsUpdate = true; s.p1.scale.set(t.w, 0.62, 1); s.p2.scale.set(t.w, 0.62, 1); s.g.position.set(n.x, 0, n.z); s.g.rotation.y = n.yaw; s.g.visible = true; }
+    for (const n of want) { const s = free.pop(); if (!s) break; const t = this.signTex(n.n); s.id = n; s.mt.map = t.m; s.mt.emissiveMap = t.m; s.mt.needsUpdate = true; s.p1.scale.set(t.w, 0.62, 1); s.p2.scale.set(t.w, 0.62, 1); s.g.position.set(n.x, this.E ? this.E.H(n.x, n.z) : 0, n.z); s.g.rotation.y = n.yaw; s.g.visible = true; }
   }
   /* round minimap: x = context, w = canvas px, R = metres shown from the centre, dpr = canvas px per css px */
   minimap(x, w, S, R, dpr, dt) {
