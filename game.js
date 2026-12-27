@@ -72,6 +72,20 @@ W.texGrass.repeat.set(4000, 4000); ground.material.map = W.texGrass; ground.mate
 setLoad(0.8, '거리를 지키는 중…');
 await new Promise(r => setTimeout(r, 30));
 
+/* ================= satellite ground (V-World WMTS, runtime only, never stored) ================= */
+const VKEY = '2DD9C1E1-C799-4DF0-9B53-A19FE43C1511'; let SAT = localStorage.getItem('atv.sat') !== '0';
+const LAT0 = D.o[0], LON0 = D.o[1]; const KX = 111320 * Math.cos(LAT0 * Math.PI / 180), KZ = 110574;
+const tl = new THREE.TextureLoader(); tl.setCrossOrigin('anonymous'); const satG = new THREE.Group(); scene.add(satG); const satT = new Map(); const maxAn = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+const lon2x = lo => (lo - LON0) * KX, lat2z = la => -(la - LAT0) * KZ; const tx2lon = (x, z) => x / 2 ** z * 360 - 180; const ty2lat = (y, z) => { const n = Math.PI - 2 * Math.PI * y / 2 ** z; return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); };
+function satTile(z, tx, ty, yy) { const k = z + '/' + tx + '/' + ty; if (satT.has(k)) return; const x0 = lon2x(tx2lon(tx, z)), x1 = lon2x(tx2lon(tx + 1, z)), z0 = lat2z(ty2lat(ty, z)), z1 = lat2z(ty2lat(ty + 1, z));
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([x0, yy, z0, x1, yy, z0, x0, yy, z1, x1, yy, z1], 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 0, 0, 1, 0], 2)); geo.setIndex([0, 2, 1, 1, 2, 3]);
+  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: '#ffffff' })); m.receiveShadow = true; m.renderOrder = -5; m.visible = false; m.frustumCulled = true; m.userData = { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, z }; satG.add(m); satT.set(k, m);
+  tl.load('https://api.vworld.kr/req/wmts/1.0.0/' + VKEY + '/Satellite/' + z + '/' + ty + '/' + tx + '.jpeg', t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAn; t.generateMipmaps = true; m.material.map = t; m.material.needsUpdate = true; m.visible = SAT; }, undefined, () => { satG.remove(m); geo.dispose(); }); }
+let satTimer = 0;
+function satUpdate() { if (!SAT) return; const lo = LON0 + S.x / KX, la = LAT0 - S.z / KZ;
+  for (const [z, r, yy] of [[16, 3, 0.004], [18, 3, 0.009]]) { const n = 2 ** z; const cx = Math.floor((lo + 180) / 360 * n), cy = Math.floor((1 - Math.log(Math.tan(la * Math.PI / 180) + 1 / Math.cos(la * Math.PI / 180)) / Math.PI) / 2 * n); for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) satTile(z, cx + i, cy + j, yy); }
+  for (const [k, m] of satT) { const d = Math.hypot(m.userData.cx - S.x, m.userData.cz - S.z); if (d > (m.userData.z === 18 ? 520 : 2600)) { satG.remove(m); m.geometry.dispose(); if (m.material.map) m.material.map.dispose(); m.material.dispose(); satT.delete(k); } } }
+function applySat() { satG.visible = SAT; for (const c of W.root.children) { const L = c.userData && c.userData.L; if (L === 'cover' || L === 'water') c.visible = !SAT; if (L === 'road' || L === 'side') { c.material.opacity = 1; } } for (const m of satT.values()) if (m.material.map) m.visible = SAT; }
 /* ================= spatial index ================= */
 const CELL = 40;
 const segs = []; const sgrid = new Map(); const cellKey = (cx, cz) => cx * 100000 + cz;
@@ -230,6 +244,7 @@ const TOD = [
   { n: '노을', top: '#37508f', hor: '#f0a56e', sun: '#ffb877', si: 1.7, hemi: 0.6, night: 0.35, dir: [-0.9, 0.28, 0.3], fog: 800 },
   { n: '밤', top: '#060a1a', hor: '#1c2342', sun: '#8ea2ff', si: 0.35, hemi: 0.3, night: 1, dir: [0.3, 0.6, -0.5], fog: 600 },
 ];
+applySat(); const credit = document.createElement('div'); credit.id = 'vcred'; credit.textContent = '지도: © OpenStreetMap contributors · 위성영상: 브이월드(국토교통부)'; document.body.appendChild(credit);
 let todI = 0; const cur = { top: new THREE.Color(TOD[0].top), hor: new THREE.Color(TOD[0].hor), sun: new THREE.Color(TOD[0].sun), si: 2.2, hemi: 0.9, night: 0, dir: new THREE.Vector3(...TOD[0].dir), fog: 950 };
 const tgt = { top: new THREE.Color(), hor: new THREE.Color(), sun: new THREE.Color(), dir: new THREE.Vector3() };
 function applyTod(dt) {
@@ -268,6 +283,8 @@ let drag = null;
 canvas.addEventListener('pointerdown', e => { audioInit(); if (state === 'intro') { skipIntro(); return; } drag = { x: e.clientX, y: e.clientY, yaw: S.lookY, p: S.lookP }; canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', e => { if (!drag) return; S.lookY = clamp(drag.yaw - (e.clientX - drag.x) * 0.006, -1.9, 1.9); S.lookP = clamp(drag.p - (e.clientY - drag.y) * 0.004, -0.6, 0.6); });
 const endDrag = () => { drag = null; }; canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+$('bsat').onclick = () => { SAT = !SAT; localStorage.setItem('atv.sat', SAT ? '1' : '0'); $('bsat').textContent = '위성 지면: ' + (SAT ? '켬' : '끔'); applySat(); satUpdate(); };
+$('bsat').textContent = '위성 지면: ' + (SAT ? '켬' : '끔');
 const hold = (id, k) => { const b = $(id); const on = e => { e.preventDefault(); T[k] = true; audioInit(); }, off = e => { e.preventDefault(); T[k] = false; }; b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off); };
 $('ts').addEventListener('pointerup', () => { }); hold('tl', 'l'); hold('tr', 'r'); hold('tp', 'p'); hold('tb', 'b'); if ($('thb')) hold('thb', 'hb');
 $('ts').addEventListener('pointerdown', e => { e.preventDefault(); S.standLatch = true; audioInit(); }); $('ts').addEventListener('pointerup', () => S.standLatch = false); $('ts').addEventListener('pointerleave', () => S.standLatch = false); $('ts').addEventListener('pointercancel', () => S.standLatch = false);
@@ -483,7 +500,7 @@ function frame(now) {
   fpsAcc += dt; fpsN++; if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; if (fps < 24 && SHADOW && PR <= 0.9) { SHADOW = false; toast('성능을 위해 그림자를 껐어요'); } if (fps < 28 && PR > 0.7) { PR = Math.max(0.7, PR - 0.2); renderer.setPixelRatio(PR); resize(); } else if (fps > 58 && PR < Math.min(devicePixelRatio || 1, 1.5) - 0.05 && ++adapt > 2) { PR = Math.min(Math.min(devicePixelRatio || 1, 1.5), PR + 0.1); renderer.setPixelRatio(PR); resize(); adapt = 0; } }
   if (state === 'ride') update(dt);
   else if (state === 'intro') { introT += dt; moveTraffic(dt); if (introT >= INTRO) endIntro(); }
-  applyTod(dt);
+  applyTod(dt); satTimer -= dt; if (satTimer <= 0) { satTimer = 0.6; satUpdate(); }
   gamePose();
   if (state === 'intro') { const t = ease(clamp(introT / INTRO, 0, 1)); cam.position.lerpVectors(introA, gp, t); cam.quaternion.slerpQuaternions(introQ, gq, t); $('intro').style.opacity = String(1 - clamp((introT - 5.5) / 2, 0, 1)); bikeRoot.visible = false; }
   else { cam.position.copy(gp); cam.quaternion.copy(gq); bikeRoot.visible = S.view === 1; }

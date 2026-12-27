@@ -233,7 +233,7 @@ if (vW.x > -5000.0) { vec2 f = vec2(fract(vW.x / 3.1), fract(vW.y / 3.0)); win =
   };
   const root = new THREE.Group(); scene.add(root);
   const order = ['cover', 'water', 'side', 'road', 'mark', 'bld', 'lamp'];
-  for (const L of order) for (const [k, b] of layers[L]) { if (!b.p.length) continue; const m = new THREE.Mesh(b.geo(), mats[L]); m.matrixAutoUpdate = false; m.frustumCulled = true; m.receiveShadow = L !== 'water'; m.castShadow = L === 'bld' || L === 'lamp'; root.add(m); }
+  for (const L of order) for (const [k, b] of layers[L]) { if (!b.p.length) continue; const m = new THREE.Mesh(b.geo(), mats[L]); m.matrixAutoUpdate = false; m.frustumCulled = true; m.userData.L = L; m.receiveShadow = L !== 'water'; m.castShadow = L === 'bld' || L === 'lamp'; root.add(m); }
 
   // trees (instanced per tile)
   const treeGeo = makeTreeGeo(), carGeo = makeCarGeo();
