@@ -2,6 +2,7 @@ import * as THREE from './three.module.min.js';
 import { buildWorld, pip, makePedGeo, roadGrid, TS } from './world.js?v=20261227b';
 import { loadModels, makeEnv, Fleet, Walkers, Player } from './actors.js?v=20261227b';
 import { Labels } from './labels.js?v=20261227b';
+import { RideSound } from './sound.js?v=20261227c';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -335,12 +336,12 @@ function togglePause() { if (state === 'ride') setState('pause'); else if (state
 function toggleMap() { if (state === 'ride' || state === 'pause') setState('map'); else if (state === 'map') setState('ride'); }
 
 /* ================= audio ================= */
-let AC = null, muted = false, windG = null, ticks = 0;
+let AC = null, muted = false, windG = null, ride = null;
 function audioInit() {
   if (AC) return; try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
     const n = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate); const d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const src = AC.createBufferSource(); src.buffer = n; src.loop = true; const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 600; windG = AC.createGain(); windG.gain.value = 0; src.connect(lp).connect(windG).connect(AC.destination); src.start();
+    const src = AC.createBufferSource(); src.buffer = n; src.loop = true; const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 600; windG = AC.createGain(); windG.gain.value = 0; src.connect(lp).connect(windG).connect(AC.destination); src.start(); ride = new RideSound(AC, AC.destination);
     if (state !== 'ride') AC.suspend();
   } catch (e) { AC = null; }
 }
@@ -348,7 +349,6 @@ function tone(f, d, v, type = 'sine', when = 0) { if (!AC || muted) return; cons
 function bell() { tone(330, 0.35, 0.22, 'square'); tone(415, 0.35, 0.18, 'square', 0.01); const near = pedsS.some(p => Math.hypot(p.x - S.x, p.z - S.z) < 15); if (near) shout(pick(['아이고, 경적 소리!', '네네, 비켜 드릴게요~', '아, 오토바이다!'])); }
 function engine(v, thr) { if (!AC || muted) return; if (!eng) { const o = AC.createOscillator(), f = AC.createBiquadFilter(), gn = AC.createGain(); o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 500; gn.gain.value = 0; o.connect(f).connect(gn).connect(AC.destination); o.start(); eng = { o, gn, f }; } eng.o.frequency.value = 38 + v * 5.5 + (thr ? 14 : 0); eng.gn.gain.value = 0.05 + (thr ? 0.04 : 0); eng.f.frequency.value = 300 + v * 40; }
 let eng = null;
-function click() { tone(1400, 0.02, 0.05, 'square'); }
 function thump() { tone(90, 0.25, 0.4, 'triangle'); }
 
 /* ================= HUD text ================= */
@@ -479,7 +479,7 @@ function update(dt) {
   // look returns
   if (!drag) { S.lookY *= Math.max(0, 1 - dt * 3); S.lookP *= Math.max(0, 1 - dt * 3); }
   // audio
-  if (AC && windG) { windG.gain.value = clamp(Math.abs(S.v) / (S.veh === 'atv' ? 20 : 11), 0, 1) * 0.12; if (S.veh === 'atv') engine(Math.abs(S.v), pedal); else { if (eng) eng.gn.gain.value = 0; ticks += Math.abs(S.v) * dt * 1.6; if (ticks > 1) { ticks = 0; if (pedal) click(); } } }
+  if (AC && windG) { const atv = S.veh === 'atv', t = AC.currentTime; windG.gain.setTargetAtTime(atv ? clamp(Math.abs(S.v) / 20, 0, 1) * 0.12 : 0, t, 0.05); if (atv) engine(Math.abs(S.v), pedal); else if (eng) eng.gn.gain.setTargetAtTime(0, t, 0.05); const pa = player && player.r && player.r.A.push; ride.update(dt, { veh: S.veh, v: S.v, pedal: !!pedal, surf, push: pa && player.push > 0.35 ? pa.time / pa.getClip().duration % 1 : -1 }); }
   // traffic
   moveTraffic(dt); courseTick(dt);
   // stops
@@ -586,7 +586,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   fpsAcc += dt; fpsN++; if (fpsAcc > 2) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; if (fps < 24 && SHADOW && PR <= 0.9) { SHADOW = false; toast('성능을 위해 그림자를 껐어요'); } if (fps < 28 && PR > 0.7) { PR = Math.max(0.7, PR - 0.2); renderer.setPixelRatio(PR); resize(); } else if (fps > 58 && PR < Math.min(devicePixelRatio || 1, 1.5) - 0.05 && ++adapt > 2) { PR = Math.min(Math.min(devicePixelRatio || 1, 1.5), PR + 0.1); renderer.setPixelRatio(PR); resize(); adapt = 0; } }
-  if (state === 'ride') update(dt);
+  if (state === 'ride') update(dt); else if (ride) { ride.hush(); windG.gain.setTargetAtTime(0, AC.currentTime, 0.1); if (eng) eng.gn.gain.setTargetAtTime(0, AC.currentTime, 0.1); }
   else if (state === 'intro') { introT += dt; moveTraffic(dt); if (introT >= INTRO) endIntro(); }
   applyTod(dt); satTimer -= dt; if (satTimer <= 0) { satTimer = 0.6; satUpdate(); }
   gamePose();
