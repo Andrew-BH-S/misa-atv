@@ -3,7 +3,7 @@ import { GLTFLoader } from './GLTFLoader.js';
 import { clone as skClone } from './SkeletonUtils.js';
 
 const loader = new GLTFLoader();
-const load = n => new Promise((ok, no) => loader.load('./models/' + n + '.glb?v=20261228a', ok, undefined, no));
+const load = n => new Promise((ok, no) => loader.load('./models/' + n + '.glb?v=20261228b', ok, undefined, no));
 export async function loadModels(names, onOne) {
   const out = {};
   await Promise.all(names.map(async n => { try { out[n] = await load(n); } catch (e) { console.warn('model', n, e); } onOne && onOne(); }));

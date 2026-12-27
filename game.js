@@ -1,10 +1,10 @@
 import * as THREE from './three.module.min.js';
-import { buildWorld, pip, makePedGeo, roadGrid, TS } from './world.js?v=20261228a';
-import { loadModels, makeEnv, Fleet, Walkers, Player } from './actors.js?v=20261228a';
-import { Labels } from './labels.js?v=20261228a';
-import { runStart } from './start.js?v=20261228a';
-import { loadTerrain } from './elev.js?v=20261228a';
-import { Ground } from './ground.js?v=20261228a';
+import { buildWorld, pip, makePedGeo, roadGrid, TS } from './world.js?v=20261228b';
+import { loadModels, makeEnv, Fleet, Walkers, Player } from './actors.js?v=20261228b';
+import { Labels } from './labels.js?v=20261228b';
+import { runStart } from './start.js?v=20261228b';
+import { loadTerrain } from './elev.js?v=20261228b';
+import { Ground } from './ground.js?v=20261228b';
 import { RideSound } from './sound.js?v=20261227c';
 
 const $ = id => document.getElementById(id);
@@ -18,14 +18,14 @@ const toast = (t, ms = 2200) => { const e = $('toast'); e.textContent = t; e.cla
 /* ================= data + world ================= */
 const setLoad = (p, m) => { $('lbar').style.width = (p * 100) + '%'; if (m) $('lmsg').textContent = m; };
 setLoad(0.05, '지도를 불러오는 중…');
-const QS = new URLSearchParams(location.search); const TITLE = "Andrew's place tour"; const COURSEALL = fetch('courses.json?v=20261228a').then(r => r.json()).catch(() => ({}));
+const QS = new URLSearchParams(location.search); const TITLE = "Andrew's place tour"; const COURSEALL = fetch('courses.json?v=20261228b').then(r => r.json()).catch(() => ({}));
 /* start screen: pick a region, a course and a vehicle before anything is loaded */
 const MAPID = await (async () => {
-  let m = (q => q === 'dam' ? 'hapcheon' : ['misa', 'gwanggyo', 'hapcheon', 'jinju'].includes(q) ? q : 'misa')(QS.get('map') || localStorage.getItem('atv.map'));
-  if (QS.get('go') === '1') { QS.delete('go'); history.replaceState(null, '', '?' + QS); return m; }
+  let m = (q => q === 'dam' ? 'hapcheon' : ['misa', 'gwanggyo', 'hapcheon', 'jinju'].includes(q) ? q : 'misa')(QS.get('map'));
+  if (QS.get('go') === '1') { history.replaceState(null, '', location.pathname); return m; }
   const all = await Promise.race([COURSEALL, new Promise(r => setTimeout(() => r({}), 4000))]);
-  const p = await runStart({ courses: all, map: m, veh: QS.get('veh') || localStorage.getItem('atv.veh') || 'atv', course: QS.get('course') || '0', ver: '20261228a', best: (mp, i, v) => +localStorage.getItem('atv.best2.' + mp + '.' + i + '.' + v) || 0 });
-  localStorage.setItem('atv.veh', p.veh); QS.set('map', p.map); QS.set('veh', p.veh); QS.set('course', p.course); history.replaceState(null, '', '?' + QS); return p.map;
+  const p = await runStart({ courses: all, map: 'misa', veh: 'atv', course: '0', ver: '20261228b', best: (mp, i, v) => +localStorage.getItem('atv.best2.' + mp + '.' + i + '.' + v) || 0 });
+  localStorage.setItem('atv.veh', p.veh); QS.set('map', p.map); QS.set('veh', p.veh); QS.set('course', p.course); history.replaceState(null, '', location.pathname); return p.map;
 })();
 const MAPINFO = { misa: ['하남 미사', '하남시 미사강변도시 · 한강 · 조정경기장', 'data.json'], gwanggyo: ['수원 광교', '수원 광교신도시 · 아주대 · 삼성전자 디지털시티', 'data_gwanggyo.json'], hapcheon: ['합천', '율곡농협 출발 · 합천읍 · 초계 · 합천댐', 'data_hapcheon.json'], jinju: ['진주', '진주시 이현동 · 진주성 · 남강 · 시청', 'data_jinju.json'] };
 localStorage.setItem('atv.map', MAPID);
@@ -38,7 +38,7 @@ if (RURAL) { let sd2 = 77; const r2 = () => { sd2 = (sd2 * 1664525 + 1013904223)
       for (let s = 0; s < l; s += 6) { acc += 6; if (acc < nx2) continue; nx2 = acc + 16 + r2() * 28; const px = x0 + ux * s, pz = z0 + uz * s; let ok = false; for (const q of labs) if ((q.x - px) ** 2 + (q.z - pz) ** 2 < 420 * 420) { ok = true; break; } if (!ok || r2() < 0.35) continue;
         const sd = r2() < 0.5 ? 1 : -1, off = r.w / 2 + 6 + r2() * 5, cx = px - uz * off * sd, cz = pz + ux * off * sd; const bw = 6 + r2() * 3, bl = 8.5 + r2() * 5, h = r2() < 0.22 ? 6 : 3; const a = Math.atan2(ux, uz), ca = Math.cos(a), sa = Math.sin(a);
         const c4 = [[-bw / 2, -bl / 2], [bw / 2, -bl / 2], [bw / 2, bl / 2], [-bw / 2, bl / 2]].map(([u, v]) => [cx + u * ca + v * sa, cz - u * sa + v * ca]); if (c4.concat([[cx, cz]]).some(([u, v]) => roadGap(u, v) < 1.2) || inLake(cx, cz)) continue; D.blds.push({ h, c: (r2() * 6) | 0, t: 0, r: 1 + ((r2() * 6) | 0), p: c4.flat() }); } } } }
-const E = await loadTerrain('elev_' + MAPID + '.bin?v=20261228a', D);
+const E = await loadTerrain('elev_' + MAPID + '.bin?v=20261228b', D);
 D.rural = RURAL; D.courses = COURSES; D.lite = matchMedia('(pointer:coarse)').matches;
 setLoad(0.15, '거리를 짓는 중…');
 await new Promise(r => setTimeout(r, 30));
