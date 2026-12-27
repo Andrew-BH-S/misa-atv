@@ -26,7 +26,7 @@ if (RURAL) { let sd2 = 77; const r2 = () => { sd2 = (sd2 * 1664525 + 1013904223)
       for (let s = 0; s < l; s += 6) { acc += 6; if (acc < nx2) continue; nx2 = acc + 16 + r2() * 28; const px = x0 + ux * s, pz = z0 + uz * s; let ok = false; for (const q of labs) if ((q.x - px) ** 2 + (q.z - pz) ** 2 < 420 * 420) { ok = true; break; } if (!ok || r2() < 0.35) continue;
         const sd = r2() < 0.5 ? 1 : -1, off = r.w / 2 + 6 + r2() * 5, cx = px - uz * off * sd, cz = pz + ux * off * sd; const bw = 6 + r2() * 3, bl = 8.5 + r2() * 5, h = r2() < 0.22 ? 6 : 3; const a = Math.atan2(ux, uz), ca = Math.cos(a), sa = Math.sin(a);
         const c4 = [[-bw / 2, -bl / 2], [bw / 2, -bl / 2], [bw / 2, bl / 2], [-bw / 2, bl / 2]].map(([u, v]) => [cx + u * ca + v * sa, cz - u * sa + v * ca]); if (c4.concat([[cx, cz]]).some(([u, v]) => roadGap(u, v) < 1.2) || inLake(cx, cz)) continue; D.blds.push({ h, c: (r2() * 6) | 0, t: 0, r: 1 + ((r2() * 6) | 0), p: c4.flat() }); } } } }
-D.rural = RURAL; D.lite = matchMedia('(pointer:coarse)').matches;
+D.rural = RURAL; D.courses = COURSES; D.lite = matchMedia('(pointer:coarse)').matches;
 setLoad(0.15, '거리를 짓는 중…');
 await new Promise(r => setTimeout(r, 30));
 
@@ -480,7 +480,7 @@ function update(dt) {
     state = 'dock'; $('dkt').textContent = near.n + ' 주차 완료'; $('dkp').innerHTML = '달린 거리 <b>' + (S.dist / 1000).toFixed(2) + ' km</b> · 시간 <b>' + Math.floor(S.time / 60) + '분 ' + Math.floor(S.time % 60) + '초</b><br>최고 속도 <b>' + Math.round(S.top * 3.6) + ' km/h</b> · 들른 곳 <b>' + stops.filter(q => q.done).length + ' / ' + stops.length + '</b>'; $('dock').classList.add('on'); tone(660, 0.2, 0.2); tone(990, 0.3, 0.2, 'sine', 0.15);
   }
   lastName -= dt; if (lastName <= 0) { lastName = 0.35; updateStreet(); }
-  $('spv').textContent = Math.round(S.v * 3.6);
+  $('spv').textContent = Math.round(Math.abs(S.v) * 3.6);
 }
 function bumpFx() { if (S.bump < 0.3) { S.bump = 1; thump(); if (navigator.vibrate) navigator.vibrate(40); } }
 

@@ -35,7 +35,7 @@ export function roadGrid(D) { // distance from a point to the closest road edge 
   return (x, z) => { const a = g.get(Math.floor(x / C) * 100003 + Math.floor(z / C)); let b = 99; if (a) for (const s of a) { const dx = s[2] - s[0], dz = s[3] - s[1], l = dx * dx + dz * dz; let t = l ? ((x - s[0]) * dx + (z - s[1]) * dz) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const d = Math.hypot(x - s[0] - dx * t, z - s[1] - dz * t) - s[4]; if (d < b) b = d; } return b; };
 }
 export function buildWorld(D, scene, onProgress) {
-  const gap = roadGrid(D); let trL = 0, pkL = 0; for (const r of D.roads) { let l = 0; for (let i = 2; i < r.p.length; i += 2) l += Math.hypot(r.p[i] - r.p[i - 2], r.p[i + 1] - r.p[i - 1]); if (r.k >= 1 && r.k <= 5 && r.w >= 5) trL += l; if (r.k >= 3 && r.k <= 4 && r.w >= 6) pkL += l; }
+  const gap = roadGrid(D), onCourse = roadGrid({ roads: (D.courses || []).map(c => ({ p: c.p, w: 5 })) }); let trL = 0, pkL = 0; for (const r of D.roads) { let l = 0; for (let i = 2; i < r.p.length; i += 2) l += Math.hypot(r.p[i] - r.p[i - 2], r.p[i + 1] - r.p[i - 1]); if (r.k >= 1 && r.k <= 5 && r.w >= 5) trL += l; if (r.k >= 3 && r.k <= 4 && r.w >= 6) pkL += l; }
   const TK = Math.min(1, 13000 / (trL / 13.5 * 1.28)), PK = Math.min(1, 2500 / (pkL / 13.5 * 0.5));
   const layers = { cover: new Map(), water: new Map(), side: new Map(), shd: new Map(), road: new Map(), mark: new Map(), bld: new Map(), lamp: new Map() };
   const get = (L, x, z) => { const k = Math.floor(x / TS) + ',' + Math.floor(z / TS); let b = layers[L].get(k); if (!b) { b = new Buf(L === 'cover' || L === 'water' || L === 'side' || L === 'shd' || L === 'road' || L === 'mark'); layers[L].set(k, b); } return b; };
@@ -198,7 +198,7 @@ export function buildWorld(D, scene, onProgress) {
         }
         if ((r.k === 4 || r.k === 3) && r.w >= 6 && acc >= nextPark && parkedCount < 2600) {
           nextPark = acc + 6.5 + rnd() * 14;
-          if (rnd() < 0.5 * PK) { const sd = rnd() < 0.5 ? 1 : -1; const off = half - 0.75; const X = px + nx * off * sd, Zp = pz + nz * off * sd; getL(parked, X, Zp).push([X, Zp, Math.atan2(ux, uz), (rnd() * 8) | 0]); parkedCount++; const hk = Math.floor(X / 6) + ',' + Math.floor(Zp / 6); (parkedHash.get(hk) || parkedHash.set(hk, []).get(hk)).push([X, Zp]); }
+          if (rnd() < 0.5 * PK) { const sd = rnd() < 0.5 ? 1 : -1; const off = half - 0.75; const X = px + nx * off * sd, Zp = pz + nz * off * sd; if (onCourse(X, Zp) < 0) continue; getL(parked, X, Zp).push([X, Zp, Math.atan2(ux, uz), (rnd() * 8) | 0]); parkedCount++; const hk = Math.floor(X / 6) + ',' + Math.floor(Zp / 6); (parkedHash.get(hk) || parkedHash.set(hk, []).get(hk)).push([X, Zp]); }
         }
       }
     }
