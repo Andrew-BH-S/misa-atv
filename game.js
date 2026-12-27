@@ -1,8 +1,9 @@
 import * as THREE from './three.module.min.js';
 import { buildWorld, pip, makePedGeo, roadGrid, TS } from './world.js?v=20261228c';
-import { loadModels, makeEnv, Fleet, Walkers, Player } from './actors.js?v=20261228c';
+import { loadModels, makeEnv, Fleet, Walkers, Player } from './actors.js?v=20261228d';
 import { Labels } from './labels.js?v=20261228c';
-import { runStart } from './start.js?v=20261228c';
+import { PAINT, paintOf, setPaint, applyPaint, swatch } from './paint.js?v=20261228d';
+import { runStart, Stage } from './start.js?v=20261228d';
 import { loadTerrain } from './elev.js?v=20261228c';
 import { Ground } from './ground.js?v=20261228c';
 import { RideSound } from './sound.js?v=20261227c';
@@ -603,10 +604,25 @@ let photoReq = false; $('pphoto').addEventListener('click', () => { setState('ri
 $('btod').addEventListener('click', () => { cycleTod(); $('btod').textContent = '시간대: ' + TOD[todI].n; });
 $('bsnd2').addEventListener('click', () => { muted = !muted; if (AC) muted ? AC.suspend() : AC.resume(); $('bsnd2').textContent = '소리: ' + (muted ? '끔' : '켬'); audioInit(); });
 $('bshd').addEventListener('click', () => { SHADOW = !SHADOW; $('bshd').textContent = '그림자: ' + (SHADOW ? '켬' : '끔'); });
-addEventListener('keydown', e => { if (state !== 'pause') return; if (e.code === 'ArrowDown') { selMi(miI + 1); e.preventDefault(); } else if (e.code === 'ArrowUp') { selMi(miI - 1); e.preventDefault(); } else if (e.code === 'Enter') { mis[miI].click(); e.preventDefault(); } });
+addEventListener('keydown', e => { if (state !== 'pause') return; if (e.code === 'ArrowDown') { selMi(miI + 1); e.preventDefault(); } else if (e.code === 'ArrowUp') { selMi(miI - 1); e.preventDefault(); } else if (e.code === 'Enter' && !(document.activeElement && document.activeElement.closest('#pp'))) { mis[miI].click(); e.preventDefault(); } });
 const _ss = setState; setState = function (s) { _ss(s); if (s === 'pause') { crUI(); showPn(''); selMi(0); refreshFinds(); } }; 
 const mt0 = performance.now(); let MG = null; modelsP.then(m => { MG = m; }); while (!MG && performance.now() - mt0 < 25000) { setLoad(0.6 + 0.38 * mdN / MODELS.length, '사람과 차를 부르는 중…'); await new Promise(r => setTimeout(r, 80)); }
-const wireModels = G => { const cars = {}; for (const k of ['sedan', 'suv', 'truck', 'bus']) if (G[k]) cars[k] = G[k]; if (cars.sedan && cars.suv && cars.truck && cars.bus) fleet = new Fleet(scene, cars, ENV, 60); const pl = []; for (let i = 0; i < 8; i++) if (G['ped' + i]) pl.push({ g: G['ped' + i], i }); if (pl.length) walkers = new Walkers(scene, pl, PEDN); player = new Player(scene, bikeScene, G, ENV, dtex); };
+/* paint shop in the settings: a live preview that exists only while the settings are open */
+let PG = null, shop = null, shopV = 'atv';
+const shopDraw = () => {
+  document.querySelectorAll('#pcv button').forEach(b => { const on = b.dataset.v === shopV; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  const cur = paintOf(shopV); $('pcn').textContent = cur.n; const box = $('pcs'), f = box.contains(document.activeElement); box.innerHTML = '';
+  for (const p of PAINT[shopV]) { const b = document.createElement('button'), on = p === cur; b.type = 'button'; b.dataset.k = p.k; b.style.setProperty('--sw', swatch(shopV, p)); b.setAttribute('aria-label', p.n); b.title = p.n; b.setAttribute('aria-pressed', on); if (on) b.classList.add('on'); b.onclick = () => { setPaint(shopV, p.k); if (PG && PG[shopV]) applyPaint(PG[shopV].scene, shopV); if (shop) shop.paint(shopV); shopDraw(); }; box.append(b); if (on && f) b.focus({ preventScroll: true }); }
+};
+document.querySelectorAll('#pcv button').forEach(b => { b.onclick = () => { if (shopV === b.dataset.v) return; shopV = b.dataset.v; if (shop) shop.set(shopV); shopDraw(); }; });
+const shopSync = () => {
+  const on = state === 'pause' && $('ps').classList.contains('on'); if (on === !!shop) return;
+  if (!on) { shop.dispose(); shop = null; $('pcb').innerHTML = ''; return; }
+  shopV = S.veh === 'bike' ? 'bike' : 'atv'; shopDraw(); const c = document.createElement('canvas'); c.setAttribute('aria-hidden', 'true'); $('pcb').append(c);
+  try { shop = new Stage(c, $('pcb'), shopV, '?v=20261228c', matchMedia('(prefers-reduced-motion:reduce)').matches); } catch (e) { c.remove(); }
+};
+new MutationObserver(shopSync).observe($('ps'), { attributes: true, attributeFilter: ['class'] }); new MutationObserver(shopSync).observe($('pause'), { attributes: true, attributeFilter: ['class'] });
+const wireModels = G => { const cars = {}; for (const k of ['sedan', 'suv', 'truck', 'bus']) if (G[k]) cars[k] = G[k]; if (cars.sedan && cars.suv && cars.truck && cars.bus) fleet = new Fleet(scene, cars, ENV, 60); const pl = []; for (let i = 0; i < 8; i++) if (G['ped' + i]) pl.push({ g: G['ped' + i], i }); if (pl.length) walkers = new Walkers(scene, pl, PEDN); for (const v of ['atv', 'bike']) if (G[v]) applyPaint(G[v].scene, v); PG = G; player = new Player(scene, bikeScene, G, ENV, dtex); };
 if (MG) wireModels(MG); else modelsP.then(wireModels);
 { const q = QS.get('course'); startCourse(q === 'free' ? -1 : clamp(parseInt(q || '0', 10) || 0, 0, COURSES.length - 1)); }
 setLoad(1, '출발 준비 완료'); window.__misa = { E, GND, land, step: update, LB, startCourse, get CO() { return CO; }, get state() { return state; }, K, cam, scene, bikeScene, carsS, pedsS, COURSES, get player() { return player; }, get fleet() { return fleet; }, blocked, S, stops, docks, segs, terr, setState, W, renderer, D };

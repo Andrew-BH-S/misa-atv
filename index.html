@@ -100,9 +100,16 @@ html.tc #sp{top:max(10px,env(safe-area-inset-top));bottom:auto;left:50%;right:au
 #mapsel b,#vehsel b{font:700 20px system-ui}#mapsel small,#vehsel small{font:500 12px system-ui;opacity:.9;margin-top:3px}
 #mapsel button.on,#vehsel button.on{border-color:#f47a1f;box-shadow:0 0 0 2px #f47a1f66,inset 0 -60px 50px -30px #000b}
 .sg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.sg button{padding:14px;border-radius:12px;border:1px solid #ffffff2a;background:#ffffff12;color:#fff;font:600 15px system-ui;text-align:left;cursor:pointer}.sg button:hover{background:#ffffff22}
+#pcw{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);border-radius:16px;border:1px solid #ffffff2a;background:#ffffff0d;overflow:hidden;margin-bottom:22px}#pcb{position:relative;min-height:230px;background:radial-gradient(90% 75% at 50% 62%,#5b6470 0,#2a2f37 62%,#1b1f25 100%);cursor:grab;touch-action:pan-y;--zoom:1.02;--lift:.015;--shift:0}#pcb canvas{position:absolute;inset:0;width:100%;height:100%}
+#pcc{padding:14px;display:flex;flex-direction:column;gap:12px}#pcv{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:12px;background:#0006}#pcv button{min-height:44px;border:0;border-radius:9px;background:none;color:#c9ced6;font:600 15px system-ui;cursor:pointer}#pcv button.on{background:#f47a1f;color:#160a02}#pcn{margin:2px 2px 0;font:600 16px system-ui;color:#fff}
+#pcs{display:grid;grid-template-columns:repeat(4,minmax(44px,1fr));gap:10px;justify-items:center}#pcs button{width:46px;height:46px;padding:0;border-radius:50%;border:3px solid #15181d;background:var(--sw);box-shadow:0 0 0 1px #ffffff55;cursor:pointer}#pcs button.on{box-shadow:0 0 0 3px #f47a1f}#pcs button:focus-visible,#pcv button:focus-visible{outline:2px solid #fff;outline-offset:4px}
+@media (max-width:760px){#pcw{grid-template-columns:1fr}#pcb{min-height:210px}}
+@media (max-width:760px) and (orientation:landscape){#pcw{grid-template-columns:1fr 1fr}}
 #finds{display:flex;flex-direction:column;gap:6px;max-height:60vh;overflow:auto}#finds div{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:10px;background:#ffffff10;font:500 14px system-ui}#finds small{color:#9aa0a8}
 #pause footer{position:absolute;left:clamp(14px,3vw,40px);bottom:18px;font:500 13px system-ui;color:#c9cbd0}
 @media (max-width:760px){#pw{flex-direction:column;gap:10px;padding-bottom:70px}#pm{width:100%;flex-direction:row;flex-wrap:wrap}.mi{padding:9px 12px;font-size:16px}#mapsel,#vehsel,.sg{grid-template-columns:1fr}}
+@media (max-width:760px),(max-height:700px){#pw{flex-wrap:wrap;align-content:flex-start;padding-bottom:max(18px,env(safe-area-inset-bottom))}#pause footer{position:static;flex:0 0 100%;font-size:12px;color:#aeb3ba}}
+@media (max-width:760px){#pw{flex-wrap:nowrap}#pause footer{flex:none}#pp{flex:none}}
 </style>
 <link rel="stylesheet" href="start.css?v=20261228c">
 </head>
@@ -145,7 +152,7 @@ html.tc #sp{top:max(10px,env(safe-area-inset-top));bottom:auto;left:50%;right:au
 </div><h3>코스</h3><div id="crsel"></div></section>
 <section id="pv" class="pn"><h3>탈것</h3><div id="vehsel"><button data-v="atv"><b>ATV</b><small>사륜 오토바이 · 빠르고 거칠게</small></button><button data-v="bike"><b>자전거</b><small>가볍고 안정적으로</small></button><button data-v="skate"><b>스케이트보드</b><small>발로 밀며 느긋하게 · 포장도로 전용</small></button></div></section>
 <section id="pf" class="pn"><h3>들른 곳</h3><div id="finds"></div></section>
-<section id="ps" class="pn"><h3>설정</h3><div class="sg">
+<section id="ps" class="pn"><h3>탈것 색상</h3><div id="pcw"><div id="pcb"></div><div id="pcc"><div id="pcv" role="group" aria-label="색을 바꿀 탈것"><button type="button" data-v="atv">ATV</button><button type="button" data-v="bike">자전거</button></div><p id="pcn" aria-live="polite"></p><div id="pcs" role="group" aria-label="색상"></div></div></div><h3>화면과 소리</h3><div class="sg">
 <button id="bsat">위성 지면</button><button id="bname">지명 표시</button><button id="btilt">기울기 조향: 끔</button><button id="bfs">전체화면</button><button id="btod">시간대: 낮</button><button id="bsnd2">소리: 켬</button><button id="bshd">그림자: 켬</button></div></section>
 <section id="pc" class="pn"><h3>조작법</h3><table class="k"><tr><td><kbd>W</kbd> <kbd>↑</kbd></td><td>가속</td></tr><tr><td><kbd>A</kbd><kbd>D</kbd> <kbd>←</kbd><kbd>→</kbd></td><td>핸들</td></tr><tr><td><kbd>S</kbd> <kbd>↓</kbd></td><td>브레이크 / 후진</td></tr><tr><td><kbd>R</kbd></td><td>후진 (화면의 후진 버튼과 같음)</td></tr><tr><td><kbd>Space</kbd></td><td>핸드브레이크 (드리프트)</td></tr><tr><td><kbd>Shift</kbd></td><td>부스트 (게이지 소모)</td></tr><tr><td><kbd>V</kbd></td><td>1인칭 / 3인칭 시점</td></tr><tr><td><kbd>C</kbd></td><td>ATV / 자전거 / 스케이트보드 전환</td></tr><tr><td><kbd>B</kbd></td><td>경적</td></tr><tr><td><kbd>M</kbd></td><td>지도 (휠로 확대, 클릭하면 그 근처 길로 이동)</td></tr><tr><td><kbd>N</kbd></td><td>지명 표시 켜기 / 끄기</td></tr><tr><td><kbd>T</kbd></td><td>낮 / 노을 / 밤</td></tr><tr><td>마우스 드래그</td><td>둘러보기</td></tr></table></section>
 </div>
@@ -154,6 +161,6 @@ html.tc #sp{top:max(10px,env(safe-area-inset-top));bottom:auto;left:50%;right:au
 <div id="map" class="ov"><div id="bigmap"><canvas id="bmcv"></canvas><button class="btn" id="bmc">닫기</button><div id="bmz"><button id="bmi" aria-label="확대">+</button><button id="bmo" aria-label="축소">−</button><button id="bmh">현위치</button><button id="bma">전체</button></div></div></div>
 <div id="dock" class="ov"><div class="card"><h2 id="dkt">반납 완료</h2><p id="dkp"></p><button class="btn" id="dkgo">다시 달리기</button></div></div>
 <div id="toast"></div>
-<script type="module" src="game.js?v=20261228c"></script>
+<script type="module" src="game.js?v=20261228d"></script>
 </body>
 </html>

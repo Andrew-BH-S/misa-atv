@@ -1,6 +1,7 @@
 // Start screen: region, course, vehicle. Builds its own DOM in #start and removes everything when the ride starts.
 import * as THREE from './three.module.min.js';
 import { GLTFLoader } from './GLTFLoader.js';
+import { applyPaint } from './paint.js?v=20261228d';
 
 const REG = [
   { k: 'misa', n: '하남 미사', from: '센텀팰리스 정문', d: '한강공원 자전거길과 조정경기장' },
@@ -97,14 +98,14 @@ export async function runStart(o) {
   addEventListener('keydown', onKey, true);
   let show = null; draw(); try { show = new Stage(cv, hero, veh, o.ver ? '?v=' + o.ver : '', calm); } catch (e) { cv.remove(); }
   const pre = setTimeout(() => REG.forEach(r => { if (!imgs[r.k]) { const m = new Image(); m.src = art + r.k + '.webp'; } }), 2500);
-  gb.focus({ preventScroll: true, focusVisible: false });
+  if (!matchMedia('(pointer:coarse)').matches) gb.focus({ preventScroll: true, focusVisible: false });
   await new Promise(r => { gb.onclick = rgo.onclick = r; });
   clearTimeout(pre); dro.disconnect(); removeEventListener('keydown', onKey, true); if (show) show.dispose(); host.classList.remove('on'); host.innerHTML = ''; return { map, veh, course };
 }
 
 /* ---- the rider on the chosen vehicle ---- */
 const VIEW = { atv: { r: 4.3, y: 0.98, yaw: -0.62 }, bike: { r: 4.15, y: 0.92, yaw: -0.72 }, skate: { r: 4.3, y: 0.95, yaw: -0.5 } };
-class Stage {
+export class Stage {
   constructor(cv, hero, veh, ver, calm) {
     this.cv = cv; this.hero = hero; this.ver = ver; this.calm = calm; this.M = {}; this.dead = false; this.drag = 0; this.vel = 0; this.t = 0; this.fade = 0; this.want = veh; this.cur = null;
     const r = this.r = new THREE.WebGLRenderer({ canvas: cv, alpha: true, antialias: true, powerPreference: 'low-power' }); r.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); r.setClearColor(0, 0); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -120,7 +121,8 @@ class Stage {
     this.need(veh).then(() => { this.swap(); for (const k of ['atv', 'bike', 'skate']) this.need(k); });
   }
   async load(n) { try { return await new Promise((ok, no) => this.L.load(new URL('./models/' + n + '.glb', import.meta.url).href + this.ver, ok, undefined, no)); } catch (e) { console.warn('start model', n); return null; } }
-  need(k) { return this.M[k] || (this.M[k] = this.load(k).then(g => { if (!g || this.dead) return null; const w = []; g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.material.envMap = this.env; o.material.envMapIntensity = 0.95; } if ((o.name === 'steer' || /^w(f|0|1)$/.test(o.name)) && o.parent === g.scene) { o.rotation.order = 'YXZ'; if (k !== 'skate') o.rotation.y = 0.2; } }); g.scene.visible = false; this.g.add(g.scene); return g.scene; })); }
+  need(k) { return this.M[k] || (this.M[k] = this.load(k).then(g => { if (!g || this.dead) return null; const w = []; applyPaint(g.scene, k); g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.material.envMap = this.env; o.material.envMapIntensity = 0.95; } if ((o.name === 'steer' || /^w(f|0|1)$/.test(o.name)) && o.parent === g.scene) { o.rotation.order = 'YXZ'; if (k !== 'skate') o.rotation.y = 0.2; } }); g.scene.visible = false; this.g.add(g.scene); return g.scene; })); }
+  async paint(k) { const m = await (this.M[k] || null); if (m && !this.dead) { applyPaint(m, k); this.still = 0; } }
   set(k) { this.want = k; this.need(k).then(() => { if (this.want === k) this.out = true; }); }
   async swap() { const k = this.want; if (!this.rider) return; const v = await this.need(k); if (this.dead || k !== this.want) return; for (const q of ['atv', 'bike', 'skate']) { const s = this.M[q] && await this.M[q]; if (s) s.visible = q === k; } if (this.dead || k !== this.want) return; if (v) v.visible = true;
     for (const n in this.A) this.A[n].stop(); const a = this.A[k]; if (a) { a.reset().play(); if (k !== 'skate') a.timeScale = 0; this.mix.update(0); } this.hq = this.head && this.head.quaternion.clone(); this.cur = k; this.out = false; this.drag = this.vel = 0; this.blob.scale.set(k === 'atv' ? 2 : k === 'bike' ? 0.85 : 0.75, 1, k === 'atv' ? 2.9 : k === 'bike' ? 2.3 : 1.5); this.frame(); }
