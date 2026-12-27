@@ -1,7 +1,7 @@
 import * as THREE from './three.module.min.js';
-import { buildWorld, pip, makePedGeo, roadGrid, TS } from './world.js';
-import { loadModels, makeEnv, Fleet, Walkers, Player } from './actors.js';
-import { Labels } from './labels.js';
+import { buildWorld, pip, makePedGeo, roadGrid, TS } from './world.js?v=20261227a';
+import { loadModels, makeEnv, Fleet, Walkers, Player } from './actors.js?v=20261227a';
+import { Labels } from './labels.js?v=20261227a';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -17,7 +17,7 @@ setLoad(0.05, '지도를 불러오는 중…');
 const QS = new URLSearchParams(location.search); const MAPID = (m => m === 'dam' ? 'hapcheon' : ['misa', 'gwanggyo', 'hapcheon', 'jinju'].includes(m) ? m : 'misa')(QS.get('map') || localStorage.getItem('atv.map'));
 const MAPINFO = { misa: ['미사 ATV', '하남시 미사강변도시 · 한강 · 조정경기장', 'data.json'], gwanggyo: ['광교 ATV', '수원 광교신도시 · 아주대 · 삼성전자 디지털시티', 'data_gwanggyo.json'], hapcheon: ['합천 ATV', '율곡농협 출발 · 합천읍 · 초계 · 합천댐', 'data_hapcheon.json'], jinju: ['진주 ATV', '진주시 이현동 · 진주성 · 남강 · 시청', 'data_jinju.json'] };
 localStorage.setItem('atv.map', MAPID);
-const [D, COURSES, NAMES] = await Promise.all([fetch(MAPINFO[MAPID][2]).then(r => r.json()), fetch('courses.json').then(r => r.json()).then(c => c[MAPID] || []).catch(() => []), fetch('names.json').then(r => r.json()).then(c => c[MAPID] || []).catch(() => [])]);
+const [D, COURSES, NAMES] = await Promise.all([fetch(MAPINFO[MAPID][2] + '?v=20261227a').then(r => r.json()), fetch('courses.json?v=20261227a').then(r => r.json()).then(c => c[MAPID] || []).catch(() => []), fetch('names.json?v=20261227a').then(r => r.json()).then(c => c[MAPID] || []).catch(() => [])]);
 let mdN = 0; const MODELS = ['atv', 'bike', 'skate', 'rider', 'sedan', 'suv', 'truck', 'bus', 'ped0', 'ped1', 'ped2', 'ped3', 'ped4', 'ped5', 'ped6', 'ped7']; const modelsP = loadModels(MODELS, () => { mdN++; });
 document.title = MAPINFO[MAPID][0] + ' - 사륜 오토바이 라이딩'; document.querySelector('#intro h1').textContent = MAPINFO[MAPID][0]; document.querySelector('#intro p').textContent = MAPINFO[MAPID][1]; document.querySelector('#load b').textContent = MAPINFO[MAPID][0];
 const RURAL = MAPID === 'hapcheon'; const roadGap = roadGrid(D); const inLake = (x, z) => { for (const w of D.wtr) if (w.a) { if (!w.bb) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let i = 0; i < w.p.length; i += 2) { a = Math.min(a, w.p[i]); c = Math.max(c, w.p[i]); b = Math.min(b, w.p[i + 1]); d = Math.max(d, w.p[i + 1]); } w.bb = [a, b, c, d]; } const q = w.bb; if (x > q[0] && x < q[2] && z > q[1] && z < q[3] && pip(w.p, x, z)) return true; } return false; };
